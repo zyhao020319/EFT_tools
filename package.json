@@ -1,7 +1,7 @@
 {
   "name": "aquamap",
   "productName": "淼图-Aqua Map",
-  "version": "2.6.7",
+  "version": "1.0.0",
   "description": "淼图-Aqua Map - 日志自动识别地图 + 截图定位 + 悬浮小地图，默认完全本地运行；房间联机（和队友互看位置与标注）为可选功能",
   "main": "main.js",
   "private": true,
@@ -9,11 +9,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Watermiao1/Aquamap.git"
+    "url": "git+https://github.com/zyhao020319/EFT_tools.git"
   },
-  "homepage": "https://github.com/Watermiao1/Aquamap",
+  "homepage": "https://github.com/zyhao020319/EFT_tools",
   "bugs": {
-    "url": "https://github.com/Watermiao1/Aquamap/issues"
+    "url": "https://github.com/zyhao020319/EFT_tools/issues"
   },
   "scripts": {
     "start": "electron .",
@@ -70,7 +70,7 @@
     "postject": "^1.0.0-alpha.6"
   },
   "build": {
-    "appId": "com.watermiao1.aquamap",
+    "appId": "com.zyhao020319.efttools",
     "productName": "淼图-Aqua Map",
     "directories": {
       "output": "dist",

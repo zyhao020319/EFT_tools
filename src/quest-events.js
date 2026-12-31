@@ -146,7 +146,10 @@ function scanLogTailChunked(file, opts = {}) {
   const overlap = Math.max(0, Number(opts.overlapBytes) >= 0 ? Number(opts.overlapBytes) : HISTORY_CHUNK_OVERLAP);
 
   let size = 0;
-  try { size = fs.statSync(file).size; } catch { return { events: [], size: 0, readBytes: 0, truncated: false }; }
+  try { size = fs.statSync(file).size; } catch (e) {
+    opts.onReadError?.(e);
+    return { events: [], size: 0, readBytes: 0, truncated: false };
+  }
   const start = Math.max(0, size - maxBytes);
   const events = [];
   const seen = new Set();
@@ -168,6 +171,8 @@ function scanLogTailChunked(file, opts = {}) {
       readBytes += got;
       const text = buf.toString('utf8', 0, got);
       for (const ev of parseQuestEvents(text)) {
+        // 全历史扫描在工作线程里逐块归并，不把每个会话的奖励物品都留在内存里。
+        if (opts.onEvent) { opts.onEvent(ev); continue; }
         const key = ev.eventId || `${ev.questId}|${ev.status}|${ev.dt}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -175,7 +180,7 @@ function scanLogTailChunked(file, opts = {}) {
       }
       end = from;
     }
-  } catch { /* 读不了就当没读到，调用方按空处理 */ } finally {
+  } catch (e) { opts.onReadError?.(e); } finally {
     if (fd >= 0) { try { fs.closeSync(fd); } catch {} }
   }
 
@@ -560,6 +565,7 @@ module.exports = {
   extractNewMessageObjects,
   questEventFromNotification,
   scanLogRoot,
+  notificationFiles,
   normalizeMode,
   sessionModeTimeline,
   modeAt,

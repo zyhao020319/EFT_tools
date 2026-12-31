@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; script-src 'self' app:; style-src 'self' 'unsafe-inline'; img-src 'self' app: data:; connect-src 'self' app:" />
   <title>淼图-Aqua Map</title>
   <link rel="stylesheet" href="map.css" />
+  <link rel="stylesheet" href="quest-sync.css" />
 </head>
 <body>
   <!-- 启动兜底（用户 2026-11-25 报「打开就黑」）：主进程首次扫日志目录可能同步卡几十秒，
@@ -151,7 +152,8 @@
         </div>
       </div>
       <div class="quest-tools">
-        <input id="quest-q" type="search" placeholder="搜索任务 / 目标 / 商人" autocomplete="off" />
+        <div class="qs-entry"><input id="quest-q" type="search" placeholder="搜索任务 / 目标 / 商人" autocomplete="off" />
+          <button id="quest-sync-open">同步管理</button></div>
         <div class="quest-chips">
           <button class="chip active" id="qc-map" title="只显示当前地图有内容的任务">本图</button>
           <button class="chip active" id="qc-loc" title="只显示能在地图上画出来的任务">有地点</button>
@@ -330,6 +332,7 @@
           <div class="ql-ctl">
             <button type="button" id="set-log-sync" class="ql-sync active" title="日志识别任务：自动读游戏日志里的任务通知来同步任务栏和任务线。点一下可暂停/恢复">日志识别任务：开</button>
             <button type="button" id="set-log-refresh" title="立刻重新扫一遍日志（换过目录、改过文件后点这个）">重新读取</button>
+            <button type="button" id="set-sync-open">任务同步管理</button>
             <button type="button" id="set-log-prestige" title="你转生过：让软件不再读转生之前的任务通知">我转生了</button>
           </div>
           <div class="hint" id="set-log-state">正在读取…</div>
@@ -510,7 +513,11 @@
       </ul>
       <div class="about-row">
         <span class="about-label">本项目地址</span>
-        <a id="about-myrepo" href="https://github.com/Watermiao1/Aquamap">github.com/Watermiao1/Aquamap</a>
+        <a id="about-myrepo" href="https://github.com/zyhao020319/EFT_tools">github.com/zyhao020319/EFT_tools</a>
+      </div>
+      <div class="about-row">
+        <span class="about-label">上游项目</span>
+        <a href="https://github.com/Watermiao1/Aquamap">github.com/Watermiao1/Aquamap</a>
       </div>
       <div class="about-row">
         <span class="about-label">原项目地址</span>
@@ -686,6 +693,40 @@
     </div>
   </dialog>
 
+  <dialog id="qs-dialog" aria-labelledby="qs-title">
+    <header>
+      <h2 id="qs-title">任务同步管理</h2>
+      <button id="qs-toggle"></button>
+      <button id="qs-close" aria-label="关闭同步管理">×</button>
+    </header>
+    <div id="qs-path"></div>
+    <div class="qs-controls">
+      <button id="qs-recent">重读最近 12 个会话</button>
+      <label>起始日期 <input id="qs-since" type="date" /></label>
+      <button id="qs-scan">扫描全部会话</button>
+    </div>
+    <p id="qs-message" role="status"></p>
+    <div class="qs-controls">
+      <select id="qs-mode" aria-label="日志模式">
+        <option value="pve">PVE</option><option value="regular">PVP</option>
+        <option value="pvps">PVPS</option><option value="unknown">未知模式</option>
+      </select>
+      <input id="qs-search" type="search" aria-label="搜索日志任务" placeholder="搜索任务名、商人或 ID" />
+    </div>
+    <div id="qs-filters" aria-label="按状态筛选"></div>
+    <div class="qs-scroll">
+      <table>
+        <thead><tr><th>任务</th><th>商人</th><th>日志状态</th><th>最后事件时间</th></tr></thead>
+        <tbody id="qs-rows"></tbody>
+      </table>
+      <p id="qs-empty"></p>
+    </div>
+    <footer>
+      <div id="qs-detail"></div>
+      <button id="qs-back" hidden>退出预览</button>
+      <button id="qs-apply" hidden>合并到当前模式</button>
+    </footer>
+  </dialog>
   <script type="module" src="map.js"></script>
 </body>
 </html>

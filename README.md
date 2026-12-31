@@ -1,6 +1,10 @@
+# EFT_tools · 我的版本 1.0.0
+
+基于 [Watermiao1/Aquamap](https://github.com/Watermiao1/Aquamap) 的独立版本，沿用原客户端名称，更新从本仓库获取。首次使用建议解压到独立目录，迁移前备份 Aquamap_data。
+
 《逃离塔科夫》的离线地图助手：**局内小地图 + 一键识物 + 日志识别任务**。
 
-[![Build & Release (Windows)](https://github.com/Watermiao1/Aquamap/actions/workflows/build.yml/badge.svg)](https://github.com/Watermiao1/Aquamap/actions/workflows/build.yml)
+[![Build & Release (Windows)](https://github.com/zyhao020319/EFT_tools/actions/workflows/build.yml/badge.svg)](https://github.com/zyhao020319/EFT_tools/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![爱发电](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-Water_miao-ff69b4?logo=ifdian&logoColor=white)](https://ifdian.net/a/Water_miao)
 
@@ -70,7 +74,9 @@
 
 读取日志内任务通知，当你在商人界面接受、完成任务时更新，PVE/PVP/PVPS三个模式数据会分开存储
 
-包含转生识别
+包含转生识别。默认启动时读取最近 12 个会话，随后增量监听。
+
+**任务栏 → 同步管理** 或 **设置 → 目录 → 任务同步管理** 可查看日志状态，按模式、状态及名称筛选。需要找回较早的任务时，选择本次存档的起始日期，再点「扫描全部会话」。日期留空会回溯所有保留的会话。扫描只做预览，确认后合并当前模式全部新通知，筛选条件不限制导入。已设的转生界限仍会生效。无法从已删除的日志恢复记录，也不包含击杀或交付数量。
 
 ### 截图添加任务（补录用）
 
@@ -101,7 +107,7 @@
 
 ## 下载
 
-到 [发行版](https://github.com/Watermiao1/Aquamap/releases/latest) 下载
+到 [发行版](https://github.com/zyhao020319/EFT_tools/releases/latest) 下载
 
 - **解压到任意目录再运行**，双击里面的 `淼图-Aqua Map.exe`
 - 你的配置、标注、任务进度都在 `Aquamap_data` 子目录里，更新不会动它

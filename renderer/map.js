@@ -12,6 +12,7 @@ import { buildQuestLines, lineProgress, inferDoneFromActive, lineMatchesQuery, s
 import { buildQuestGraph, graphIdsFor, layoutQuestGraph, edgePath, inferDoneFromGraph, successorClosure, prereqClosure, isolatedIds, NODE_W, NODE_H, TITLE_W } from './common/quest-graph.js';
 import { burstFireworks, centerOf } from './common/fireworks.js';
 import { QUEST_MODES, normMode, loadProgressByMode, serializeByMode } from './common/quest-progress.js';
+import { setupQuestSync } from './common/quest-sync.js';
 import { storyCascadeTargets, storyPointGroups } from './common/story-progress.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -3467,7 +3468,9 @@ function paintLogState() {
   el.textContent = `${off ? '已暂停 · ' : ''}上次读取 ${t} · ${n} 条任务事件`;
 }
 
+let refreshSyncPage;
 function applyQuestLogProgress(data) {
+  if (state.questLogProgress?.at !== data?.at) refreshSyncPage?.(data);
   state.questLogProgress = data || null;
   paintLogState();
   if (!data || !quest.dump || !quest.ui || quest.ui.logSync === false) return false;
@@ -3499,6 +3502,7 @@ function applyQuestLogProgress(data) {
     del(quest.checked, id);
   }
   for (const id of m.failed || []) {
+    if (questLine.done.has(id)) continue;
     add(questLine.ignored, id);
     del(quest.checked, id);
   }
@@ -3816,6 +3820,11 @@ function initQuests() {
   if (logSyncBtn) logSyncBtn.addEventListener('click', toggleLogSync);
   const setLogSyncBtn = $('#set-log-sync');
   if (setLogSyncBtn) setLogSyncBtn.addEventListener('click', toggleLogSync);
+  refreshSyncPage = setupQuestSync({
+    api, quest, toggleLogSync, ensureQuestData, applyQuestLogProgress,
+    snapshot: () => state.questLogProgress,
+    active: () => normMode(quest.progressMode || state.gameMode),
+  });
 
   // 「重新读取」：换过日志目录、或手动动过日志文件之后，立刻重扫一遍
   const setLogRefresh = $('#set-log-refresh');

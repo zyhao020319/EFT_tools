@@ -144,6 +144,14 @@ contextBridge.exposeInMainWorld('api', {
   questShotOcr: () => ipcRenderer.invoke('quest-shot:ocr'),
   // 日志识别任务：按钮点击时立刻重扫；自动监听结果走 state.questLogProgress
   questLogSync: () => ipcRenderer.invoke('quest:log-sync'),
+  scanQuestHistory: (since) => ipcRenderer.invoke('quest:scan-history', since),
+  cancelQuestHistory: () => ipcRenderer.invoke('quest:cancel-history'),
+  applyQuestHistory: (at, mode) => ipcRenderer.invoke('quest:apply-history', at, mode),
+  onQuestScanProgress: (cb) => {
+    const listener = (_e, progress) => cb(progress);
+    ipcRenderer.on('quest:scan-progress', listener);
+    return () => ipcRenderer.removeListener('quest:scan-progress', listener);
+  },
   // 转生切点：{mode, at}（at=null 撤销）。只让软件不再读那段时间的通知，不动游戏日志文件。
   questLogCutoff: (msg) => ipcRenderer.invoke('quest:log-cutoff', msg),
   // 清空全部任务状态（勾选 + 完成 + 失败 + 日志事件源），用户 2026-11-28

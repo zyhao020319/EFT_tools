@@ -84,7 +84,8 @@ const { createWidthProbe, sliceOcrText, sliceIsSpecific, ocrLineCandidates, DEFA
 // 截取区域尺寸按屏幕物理高度等比缩放（1K 收窄、4K 放大）—— 见 src/ocr-metrics.js
 const { ocrMetricsFor, OCR_REF_H } = require('./src/ocr-metrics');
 const { createAutoShow } = require('./src/auto-show');
-const { scanLogRoot, mergeQuestProgress } = require('./src/quest-events');
+const { mergeQuestProgress } = require('./src/quest-events');
+const { selectImport } = require('./src/quest-history');
 const { QuestLogWatcher } = require('./src/quest-log-watcher');
 const roomClientModule = require('./src/room-client');
 // 自动更新（用户 2026-12-01）：检查/下载/校验 + 解压与替换计划。
@@ -3857,6 +3858,17 @@ let questLogWatcher = null;
 let questLogEvents = [];
 const questLogSeen = new Set();
 let questLogProgress = null;
+let historyEpoch = 0;
+let historyWorker = null;
+let historyPreview = null;
+let recentScan = null;
+
+function invalidateQuestHistory() {
+  historyEpoch++;
+  historyPreview = null;
+  recentScan = null;
+  historyWorker?.terminate();
+}
 
 /** 转生检测要在弹窗里说"哪个任务接了两次"，按 id 现查任务库（带缓存，查不到就空串） */
 const questNameCache = new Map();
@@ -3930,6 +3942,7 @@ function rebuildQuestLogProgress() {
       checked: [...p.checked],
       done: [...p.done],
       failed: [...p.failed],
+      timestamps: Object.fromEntries([...p.byId].map(([id, ev]) => [id, ev.dt])),
       lastAt: p.lastAt || null,
       // 界面拿这个在「日志识别任务」的弹窗里提示要不要清掉上一世
       prestige,
@@ -3963,6 +3976,7 @@ function addQuestLogEvents(events) {
   }
   // 上限：超了就从最旧的开始丢（转生切点/任务进度都按时间合并，丢最旧的损失最小）
   if (questLogEvents.length > QUEST_LOG_MAX_EVENTS) {
+    questLogEvents.sort((a, b) => (a.dt || 0) - (b.dt || 0));
     questLogEvents.splice(0, questLogEvents.length - QUEST_LOG_MAX_EVENTS);
   }
   if (questLogSeen.size > QUEST_LOG_SEEN_MAX) {
@@ -3974,18 +3988,38 @@ function addQuestLogEvents(events) {
 }
 
 /** 启动时扫历史；只读日志，不动任务进度。 */
+// 目录可位于机械盘，近期重读和全量扫描都不能占住 Electron 主线程。
+function readQuestHistory(options, sender) {
+  return new Promise((resolve, reject) => {
+    const { Worker } = require('node:worker_threads');
+    const file = unpackedPath(path.join(__dirname, 'src', 'quest-history.js'), app.isPackaged);
+    const worker = new Worker(file, { workerData: { root: settings.logsPath, ...options } });
+    if (!options.recent) historyWorker = worker;
+    worker.on('message', ({ result, progress, log }) => {
+      if (log) appLog(log);
+      if (progress && sender && !sender.isDestroyed()) sender.send('quest:scan-progress', progress);
+      if (result) resolve(result);
+    });
+    worker.once('error', reject);
+    worker.once('exit', () => {
+      if (historyWorker === worker) historyWorker = null;
+      reject(new Error('扫描已停止'));
+    });
+  });
+}
+
 function scanQuestLogHistory() {
-  if (!settings || !settings.logsPath) return 0;
-  try {
-    // 只扫最近 12 个会话：再往前翻会把几个月前的“接取”重新灌进任务栏
-    // （用户报的“战争迷雾根本没这个任务却被勾上”就是 10 月的老通知）。
-    // 完成/失败也一样，太老的记录不代表当前档案；需要更早的历史用截图添任务。
-    const scan = scanLogRoot(settings.logsPath, { maxSessions: 12, log: appLog });
+  if (!settings?.logsPath) return Promise.resolve(0);
+  if (recentScan) return recentScan;
+  const epoch = historyEpoch;
+  recentScan = readQuestHistory({ recent: true }).then(scan => {
+    if (epoch !== historyEpoch) return 0;
     return addQuestLogEvents(scan.events);
-  } catch (e) {
+  }).catch(e => {
     appLog(`[questlog] 历史扫描失败：${(e && e.message) || e}`);
     return 0;
-  }
+  }).finally(() => { if (epoch === historyEpoch) recentScan = null; });
+  return recentScan;
 }
 // 这一局的小地图是不是"自动打开的"：只有自动打开的才在局末关掉。
 // 用户本来就常开小地图（miniVisible=true）的话，不能打完一局就被关掉。
@@ -7399,6 +7433,8 @@ function setupIpc() {
       ...patch,
       markerToggles,
       labelToggles,
+      // 任务栏保存的是 UI 进度，转生界限归主进程管理，不能在下一次勾选时丢掉。
+      quests: { ...settings.quests, ...patch?.quests, logCutoff: settings.quests?.logCutoff || {} },
       room: { ...settings.room, ...((patch && patch.room) || {}) },
       autoShot: { ...settings.autoShot, ...((patch && patch.autoShot) || {}) },
     };
@@ -7708,9 +7744,39 @@ function setupIpc() {
   });
   ipcMain.handle('quest-shot:ocr', async () => questShotRecognize());
   // 「日志识别任务」按钮：立刻重扫一次并返回当前快照（渲染层也会收到广播）
-  ipcMain.handle('quest:log-sync', () => {
-    scanQuestLogHistory();
+  ipcMain.handle('quest:log-sync', async () => {
+    await scanQuestLogHistory();
     return questLogProgress;
+  });
+  ipcMain.handle('quest:scan-history', async ({ sender }, since) => {
+    if (!settings.logsPath) return { error: '请先在设置 → 目录选择游戏日志目录' };
+    if (historyWorker) return { error: '扫描仍在进行，请稍后再试' };
+    historyPreview = null;
+    const epoch = historyEpoch;
+    const cutoffs = settings.quests?.logCutoff || {};
+    try {
+      const result = await readQuestHistory({ cutoffs, since: Number.isFinite(since) ? since : 0 }, sender);
+      if (epoch !== historyEpoch) return { error: '目录或进度已变更，请重新扫描' };
+      if (!result.stats.sessions) return { error: '没有会话，请选择包含 log_ 子目录的 Logs 目录' };
+      if (!result.stats.files) return { error: '会话中未找到可读的任务通知日志' };
+      const at = Date.now();
+      historyPreview = { at, events: result.events, sender: sender.id };
+      return { ...result, at, cutoffs };
+    } catch (e) {
+      appLog('[questlog] 全量扫描停止：' + e.message);
+      return { error: e.code ? '读取失败，请检查日志目录与权限（' + e.code + '）' : '扫描已停止' };
+    }
+  });
+  ipcMain.handle('quest:cancel-history', () => { historyWorker?.terminate(); });
+  ipcMain.handle('quest:apply-history', ({ sender }, at, mode) => {
+    if (!historyPreview || historyPreview.at !== at || historyPreview.sender !== sender.id)
+      return { error: '预览已失效，请重新扫描' };
+    if (mode !== state.gameMode || settings.quests?.logSync === false)
+      return { error: '请确认当前游戏模式并开启日志识别' };
+    const events = selectImport(historyPreview.events, mode, settings.quests?.logCutoff?.[mode] || 0, questLogEvents);
+    historyPreview = null;
+    const added = addQuestLogEvents(events);
+    return { added, snapshot: questLogProgress };
   });
   /**
    * 转生切点（用户 2026-11-22）：把某个模式"上一世"的日志通知作废。
@@ -7725,6 +7791,7 @@ function setupIpc() {
   ipcMain.handle('quest:log-cutoff', (_e, msg) => {
     const mode = msg && ['regular', 'pve', 'pvps'].includes(msg.mode) ? msg.mode : null;
     if (!mode) return { ok: false, error: '模式不合法' };
+    invalidateQuestHistory();
     if (!settings.quests) settings.quests = {};
     if (!settings.quests.logCutoff || typeof settings.quests.logCutoff !== 'object') settings.quests.logCutoff = {};
     const at = Number(msg.at);
@@ -7769,6 +7836,7 @@ function setupIpc() {
   // 已完成/不想做/失败也一起清。只清渲染层的 Set 没用 —— 下一次 rebuildQuestLogProgress
   // 会从 questLogEvents 把 done/failed 重新灌回来，所以必须从事件源清。
   ipcMain.handle('quest:clear-all', () => {
+    invalidateQuestHistory();
     questLogEvents = [];
     questLogSeen.clear();
     try { rebuildQuestLogProgress(); } catch (e) { appLog('[questlog] 清空后重建失败：' + ((e && e.message) || e)); }
@@ -7911,10 +7979,12 @@ function syncWatchers() {
   // 反过来，重启还会重放回补窗口里的历史进图行，把地图抢回去（曾形成 700ms 死循环）。
   const logsChanged = Boolean(logWatcher && logWatcher.root !== settings.logsPath);
   if (logsChanged) {
-    logWatcher.setRoot(settings.logsPath);
-    if (questLogWatcher) questLogWatcher.setRoot(settings.logsPath);
+    invalidateQuestHistory();
     questLogEvents = [];
     questLogSeen.clear();
+    rebuildQuestLogProgress();
+    logWatcher.setRoot(settings.logsPath);
+    if (questLogWatcher) questLogWatcher.setRoot(settings.logsPath);
     setTimeout(() => scanQuestLogHistory(), 500);
   }
   if (shotWatcher && shotWatcher.dir !== settings.screenshotsPath) shotWatcher.setDir(settings.screenshotsPath);
@@ -7992,8 +8062,8 @@ function startWatchers() {
     if (s.state === 'watching') appLog(`[questlog] 监听 ${s.session}`);
   }, (msg) => appLog(msg));
   questLogWatcher.start();
-  setTimeout(() => {
-    const n = scanQuestLogHistory();
+  setTimeout(async () => {
+    const n = await scanQuestLogHistory();
     if (n) appLog(`[questlog] 历史同步 ${n} 条任务事件`);
   }, 1200);
   refreshGameMode(); // 启动就判定一次 PVE/PVP（日志里 Session mode 那一行）
@@ -9133,7 +9203,7 @@ app.whenReady().then(async () => {
   applyFitnessMacroHotkey(settings.fitnessMacroHotkey);
 
   // 后台自动更新资料库/任务数据（延迟 5 秒，超 24h 才联网刷新，不阻塞启动）
-  startAutoUpdate();
+  if (!VERIFY_QUIET) startAutoUpdate();
 
   // OCR 引擎：**延后到首屏之后再启动**（用户 2026-11-25 连报两个「打开就黑」）。
   // 原来一打开就拉：onefile 解包 880MB + 清理 9000 个残留文件，慢盘上直接把磁盘 IO
