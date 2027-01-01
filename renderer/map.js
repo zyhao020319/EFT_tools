@@ -347,14 +347,15 @@ $('#btn-library').addEventListener('click', () => api.openLibrary({}));
   });
   $('#upd-download')?.addEventListener('click', onUpdateDownloadClick);
   $('#upd-page')?.addEventListener('click', () => { api.openUpdatePage().catch(() => {}); });
-  // 主进程推更新状态（检查完 / 下载进度 / 安装中）：只在设置页开着时更新 DOM，
-  // 没开就只记进 state —— 下次打开设置页 getUpdateState() 会补上。
+  $('#btn-update').addEventListener('click', () => {
+    openSettings();
+    $('#upd-check').focus({ preventScroll: true });
+    $('.settings-update-bar').scrollIntoView({ block: 'start' });
+  });
+  // 设置关着时也要显示顶栏提醒。重载窗口可能错过上次广播，初始化补拉一次。
   if (typeof api.onUpdateState === 'function') {
-    api.onUpdateState((u) => {
-      state.update = u;
-      const dlg = $('#settings-dialog');
-      if (dlg && dlg.open) renderUpdateState(u);
-    });
+    api.onUpdateState(renderUpdateState);
+    refreshUpdateState();
   }
   // 关于页里的外部链接（原项目地址 / tarkov.dev / 中文 Wiki）：一律交给系统浏览器，渲染层不做任何跳转
   for (const a of document.querySelectorAll('#about-dialog a[href^="http"]')) {
@@ -771,8 +772,7 @@ function openSettings() {
   renderGameModeNow();
   syncModeButtons();
   $('#set-sound').checked = c.sound !== false;
-  // 更新（用户 2026-12-01）：设置页现在只有版本号 + 两个按钮，没有开关要回填；
-  // refreshUpdateState 去主进程拉一次"有没有新版"。
+  $('#set-auto-update').checked = c.autoUpdateCheck !== false;
   refreshUpdateState();
   if ($('#set-minimize-to-tray')) $('#set-minimize-to-tray').checked = c.minimizeToTray === true;
   $('#set-alert-lead').value = c.alertLeadSec ?? 3;
@@ -1617,6 +1617,9 @@ function showSandboxTroubleBanner(trouble) {
 // 两条路写同一个 renderUpdateState()，所以不会打架。
 // ---------------------------------------------------------------------------
 const UPDATE_ERROR_TEXT = {
+  'invalid-asset': '未找到可校验的 Windows 完整包，请打开发布页查看',
+  'digest-conflict': 'GitHub 附件与发布说明的校验值不一致，请稍后重试',
+  'bad-manifest': 'GitHub 更新清单不完整，请稍后重试',
   'check-failed': '检查失败，可能是网络问题（不影响使用，稍后再试）',
   'no-asset': '新版本已发布，但没找到对应的 zip 包，请点「打开发布页」手动下载',
   'download-failed': '下载失败，请检查网络后重试',
@@ -1637,6 +1640,17 @@ function fmtMB(n) {
 function renderUpdateState(u) {
   if (!u) return;
   state.update = u;
+  const badge = $('#btn-update');
+  badge.hidden = !u.latest;
+  const pct = u.progress?.total ? Math.floor(u.progress.got / u.progress.total * 100) + '%' : '';
+  badge.textContent = u.ready ? '重启更新' : u.downloading ? '下载中 ' + pct : u.latest ? '新版 v' + u.latest : '';
+  $('#set-auto-update').checked = u.enabled !== false;
+  const when = Date.parse(u.checkedAt);
+  $('#upd-info').textContent = [
+    'GitHub 正式版 · 使用系统代理',
+    u.enabled ? '每 6 小时检查一次' : '已关闭自动检查',
+    Number.isFinite(when) ? '上次成功检查 ' + new Date(when).toLocaleString('zh-CN', { hour12: false }) : '',
+  ].filter(Boolean).join(' · ');
   const cur = $('#upd-current');
   if (cur) cur.textContent = u.current ? `当前版本 v${u.current}` : '当前版本 -';
 
@@ -1651,16 +1665,16 @@ function renderUpdateState(u) {
     btnCheck.disabled = !!(u.checking || u.downloading || u.applying);
     btnCheck.textContent = u.checking ? '检查中…' : '检查更新';
   }
-  // 「下载并安装」只在真的有包时出现 —— 平时藏起来，别给用户一个永远点不动的按钮
+  // 「下载更新」只在真的有包时出现 —— 平时藏起来，别给用户一个永远点不动的按钮
   if (btnDl) {
-    btnDl.hidden = !(u.latest && (u.ready || (!u.downloading && !u.applying)));
+    btnDl.hidden = !(u.latest && u.canDownload);
     btnDl.disabled = !!(u.downloading || u.applying || u.checking);
     if (u.applying) btnDl.textContent = '正在重启…';
     else if (u.downloading) {
       const p = u.progress && u.progress.total ? Math.floor((u.progress.got / u.progress.total) * 100) : null;
       btnDl.textContent = p == null ? '下载中…' : `下载中 ${p}%`;
     } else if (u.ready) btnDl.textContent = '重启并安装';
-    else btnDl.textContent = '下载并安装';
+    else btnDl.textContent = '下载更新' + (u.assetSize ? '（' + fmtMB(u.assetSize) + '）' : '');
   }
   if (btnPage) btnPage.disabled = false;
 
@@ -1668,9 +1682,11 @@ function renderUpdateState(u) {
   if (st) {
     let text = '';
     let cls = 'hint';
-    if (u.error && UPDATE_ERROR_TEXT[u.error]) {
-      text = UPDATE_ERROR_TEXT[u.error];
+    if (u.error) {
+      text = UPDATE_ERROR_TEXT[u.error] || ('更新失败，请检查网络或系统代理（' + u.error + '）');
       cls = 'hint warn';
+    } else if (u.checking) {
+      text = '正在检查 GitHub…';
     } else if (u.applying) {
       text = '正在替换文件，程序会自动重启…';
       cls = 'hint ok';
@@ -1688,13 +1704,10 @@ function renderUpdateState(u) {
     } else if (u.lastResult === 'no-update') {
       text = '已经是最新版本';
       cls = 'hint ok';
-    } else if (u.lastResult === 'error') {
-      text = u.error ? (UPDATE_ERROR_TEXT[u.error] || `检查失败：${u.error}`) : '这次没查到（网络问题），不影响使用';
-      cls = 'hint warn';
+    } else if (!u.enabled) {
+      text = '自动检查已关闭。点「检查更新」可以手动查一次（会联网）';
     } else {
-      text = u.enabled === false
-        ? '自动检查已关闭。点「检查更新」可以手动查一次（会联网）'
-        : '启动时会自动检查（6 小时内不重复请求）';
+      text = '等待下次自动检查';
     }
     st.textContent = text;
     st.className = cls;
@@ -1715,7 +1728,7 @@ async function refreshUpdateState() {
 }
 
 /**
- * 点「下载并安装」/「重启并安装」：同一个按钮两段语义，按当前状态决定走哪条。
+ * 点「下载更新」/「重启并安装」：同一个按钮两段语义，按当前状态决定走哪条。
  * 分开做是因为"下载完自动装"会让用户在毫不知情的情况下重启 —— 必须他自己点。
  */
 async function onUpdateDownloadClick() {

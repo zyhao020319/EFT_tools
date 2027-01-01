@@ -84,8 +84,7 @@ test('关于弹窗：版本号 / 本项目地址 / 原项目地址 / 功能简�
   assert.ok(html.includes('原项目地址'), '关于页的链接标签应是「原项目地址」（不是「开源地址」）');
   assert.ok(!html.includes('开源地址'), '「开源地址」这个说法已经改成「原项目地址」');
   assert.ok(/二次开发得到/.test(html), '关于页的简介应写明是在 AquaMap 上二次开发');
-  assert.ok(html.includes('1048014387'), '关于页要给出 QQ 群号');
-  assert.ok(/最新的版本/.test(html) && /交流/.test(html), '关于页要说明 QQ 群是干什么的（最新版本 / 交流）');
+  assert.ok(html.includes('id="about-author" href="https://github.com/zyhao020319"'));
   for (const kw of ['日志识图', '截图定位', '悬浮小地图', '标记与图例', '任务清单', '手动标注', '房间联机']) {
     assert.ok(html.includes(kw), `关于页缺少功能说明：${kw}`);
   }
@@ -102,39 +101,15 @@ test('关于弹窗：版本号 / 本项目地址 / 原项目地址 / 功能简�
   assert.ok(main.includes('state.appVersion = app.getVersion();'), '主进程应下发自己的版本号');
 });
 
-// 赞助入口（用户 2026-12-01）。三处必须一致：GitHub 的 FUNDING.yml、README、关于弹窗。
-// 少一处不算错，但"程序里没有、README 里有"这种不一致最坑：用户从哪进的门不一样。
-const IFDIAN_URL = 'https://ifdian.net/a/Water_miao';
-
-test('爱发电入口：FUNDING.yml / README / 关于弹窗三处都有，且指向同一个主页', () => {
-  const funding = read('.github/FUNDING.yml');
-  // GitHub 官方平台列表里没有爱发电，只能走 custom；带 : 的 custom 链接必须加引号
-  assert.ok(/^custom:\s*\["https:\/\/ifdian\.net\/a\/Water_miao"\]\s*$/m.test(funding),
-    'FUNDING.yml 的 custom 没写对（带冒号的 URL 必须加引号）');
-  assert.ok(!/^github:/m.test(funding), 'FUNDING.yml 不该指向原作者的 GitHub 账号');
-
-  const readme = read('README.md');
-  assert.ok(readme.includes(IFDIAN_URL), 'README 里没有爱发电链接');
-  assert.ok(/爱发电/.test(readme), 'README 里要写明这是爱发电');
-
-  const html = read('renderer/map.html');
-  assert.ok(html.includes(IFDIAN_URL), '关于弹窗里没有爱发电链接');
-  assert.ok(html.includes('赞助'), '关于弹窗要有一行「赞助」');
-
-  // 关于页的外链统一交给系统浏览器打开，渲染层不跳转 —— 这条必须覆盖到爱发电链接
-  const js = read('renderer/map.js');
-  assert.ok(/#about-dialog a\[href\^="http"\]/.test(js),
-    '关于页外链的统一处理器不见了，爱发电链接会变成页内跳转');
-});
-
-test('爱发电链接里不能出现用户自己的隐私信息（只放主页地址）', () => {
-  for (const f of ['.github/FUNDING.yml', 'README.md', 'renderer/map.html']) {
-    const t = read(f);
-    // 注意要带 https:// 前缀一起匹配：只抓 ifdian.net/... 会漏掉前面的协议，
-    // 反而看不出"链接被换成了别的主页"这种改动。
-    const hits = t.match(/https?:\/\/ifdian\.net\/[^\s"')\]]+/g) || [];
-    for (const h of hits) {
-      assert.strictEqual(h, IFDIAN_URL, `${f} 里的爱发电链接应统一为 ${IFDIAN_URL}，实际 ${h}`);
-    }
+test('README 与关于页提示当前维护者和 Fork 来源，移除上游推广', () => {
+  for (const file of ['README.md', 'renderer/map.html']) {
+    const page = read(file);
+    assert.ok(page.includes('https://github.com/zyhao020319/EFT_tools/issues'));
+    assert.ok(page.includes('https://github.com/Watermiao1/Aquamap'));
+    assert.ok(page.includes('https://github.com/NepPure/tarkov-offline-map'));
+    assert.doesNotMatch(page, /ifdian|爱发电|赞助|QQ\s*群/i);
   }
+  assert.ok(!fs.existsSync(path.join(ROOT, '.github/FUNDING.yml')));
+  assert.ok(read('renderer/map.js').includes('#about-dialog a[href^="http"]'));
+  assert.equal(JSON.parse(read('package.json')).author, 'zyhao020319');
 });

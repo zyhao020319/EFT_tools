@@ -80,6 +80,7 @@ const SUITES = [
   // ---------------------------------------------------------------- 由 runner 起客户端
   { id: 'room', title: '房间联机界面（进房/队友图例/离场清理）', script: 'verify-room.js', kind: 'attach', group: 'ui', timeoutMs: 240000 },
   { id: 'library', title: '资料库窗口（14 个页签 / 搜索 / PVP-PVE-PVPS 切换）', script: 'verify-library.js', kind: 'attach', group: 'ui', timeoutMs: 300000 },
+  { id: 'update', title: '系统代理与 GitHub 更新检查', script: 'verify-update.js', kind: 'attach', group: 'network' },
   { id: 'about', title: '关于页面', script: 'verify-about.js', kind: 'attach', group: 'ui' },
   { id: 'annotations', title: '手动标注（六种工具/椭圆/撤销/图例）', script: 'verify-annotations.js', kind: 'attach', group: 'ui' },
   { id: 'map-pin', title: '地图手势（右键标点 / 中键拖动）', script: 'verify-map-pin.js', kind: 'attach', group: 'ui', timeoutMs: 240000 },

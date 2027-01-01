@@ -18,6 +18,7 @@
 export const LIVE_KINDS = ['bool', 'num', 'int', 'str', 'raw'];
 
 export const LIVE_FIELDS = [
+  { sel: '#set-auto-update', path: 'autoUpdateCheck', kind: 'bool' },
   // ---- 目录（文本：失焦/回车生效）----
   { sel: '#set-logs', path: 'logsPath', kind: 'str' },
   { sel: '#set-shots', path: 'screenshotsPath', kind: 'str' },

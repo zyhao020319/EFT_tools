@@ -54,6 +54,7 @@
       <button id="btn-measure" class="toggle" title="尺子：在地图上点两点测距（Esc 取消）">尺子</button>
       <button id="btn-import" title="从本地截图文件导入位置">导入截图</button>
       <button id="btn-library" title="离线资料：物品与价格、弹药、藏身处、BOSS">资料库</button>
+      <button id="btn-update" hidden title="查看更新说明与下载进度" aria-live="polite"></button>
       <button id="btn-settings" title="高级设置">设置</button>
       <button id="btn-bigmap" title="大地图：几乎全屏显示（快捷键 F7，Esc 关闭）">大地图</button>
       <button id="btn-about" title="关于：版本、原项目地址与功能简介">关于</button>
@@ -464,20 +465,15 @@
 
       </div>
 
-      <!-- 更新（用户 2026-12-01 定稿）：**一排**，贴在设置页最下面，只留三样 ——
-           版本号 / 检查更新 / 打开发布页。
-           「启动时自动检查」「接收预发布」两个开关已从界面移除；配置项还在
-           （settings.json 的 autoUpdateCheck / autoUpdatePrerelease，默认 开 / 关），
-           主进程照旧读它们，手改配置文件仍然生效。
-           「下载并安装」平时 hidden，只有真发现新版本时才出现 —— 它不是常驻控件。
-           更新说明（#upd-notes）留在下面单独一块：它只在有新版时出现，塞进这一排会把行撑高。 -->
       <div class="settings-update-bar" data-sec="update">
         <span id="upd-current" class="upd-current">当前版本 -</span>
+        <label title="通过系统代理检查 GitHub 正式版，下载和重启均需手动确认"><input id="set-auto-update" type="checkbox" /> 自动检查更新</label>
         <span id="upd-status" class="hint" role="status"></span>
         <button type="button" id="upd-check" title="立刻检查一次（会联网）">检查更新</button>
-        <button type="button" id="upd-download" hidden>下载并安装</button>
+        <button type="button" id="upd-download" hidden>下载更新</button>
         <button type="button" id="upd-page" title="在浏览器里打开发布页，自己下载">打开发布页</button>
       </div>
+      <p id="upd-info" class="hint"></p>
       <div id="upd-notes" class="upd-notes" hidden></div>
     </form>
   </dialog>
@@ -526,14 +522,12 @@
         <a id="about-repo" href="https://github.com/NepPure/tarkov-offline-map">github.com/NepPure/tarkov-offline-map</a>
       </div>
       <div class="about-row">
-        <span class="about-label">上游 QQ 群</span>
-        <span><b id="about-qq">1048014387</b> · 上游交流。请从本项目发布页下载最新的版本</span>
+        <span class="about-label">维护者</span>
+        <a id="about-author" href="https://github.com/zyhao020319">zyhao020319</a>
       </div>
       <div class="about-row">
-        <span class="about-label">上游赞助</span>
-        <span>如果这个工具帮到了你，可以来
-          <a id="about-ifdian" href="https://ifdian.net/a/Water_miao">爱发电支持一下</a>
-          —— 服务器和域名都靠这两块钱撑着</span>
+        <span class="about-label">问题反馈</span>
+        <a href="https://github.com/zyhao020319/EFT_tools/issues">GitHub Issues</a>
       </div>
       <div class="about-row">
         <span class="about-label">内容来源</span>
@@ -542,7 +536,7 @@
       </div>
       <p class="about-note">任务进度在本机处理，数据刷新和更新检查会联网。房间联机需另行配置。
         本项目与 Battlestate Games 无关，游戏素材版权归 Battlestate Games 所有；
-        攻略与截图版权归原站与原作者所有，本项目开源非商业。</p>
+        攻略与截图版权归原站与原作者所有，许可范围见 <a href="https://github.com/zyhao020319/EFT_tools#许可与来源">项目说明</a>。</p>
       <div class="dialog-actions">
         <button value="ok" id="about-ok">知道了</button>
       </div>

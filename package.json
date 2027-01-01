@@ -5,8 +5,8 @@
   "description": "EFT_tools - 日志自动识别地图 + 截图定位 + 悬浮小地图，任务进度保存在本地；房间联机（和队友互看位置与标注）为可选功能",
   "main": "main.js",
   "private": true,
-  "author": "NepPure",
-  "license": "MIT",
+  "author": "zyhao020319",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/zyhao020319/EFT_tools.git"
@@ -96,6 +96,10 @@
       "data/**",
       "tools/**",
       "src/**"
+    ],
+    "extraFiles": [
+      { "from": "LICENSE", "to": "LICENSE" },
+      { "from": "LICENSE.upstream", "to": "LICENSE.upstream" }
     ],
     "extraResources": [
       {

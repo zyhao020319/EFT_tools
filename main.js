@@ -6,7 +6,7 @@
  *  - 服务：日志监听（自动识别地图）、截图监听（定位）
  *  - 状态中枢：把 map/floor/position/heading/trail 广播给所有窗口
  *  - 协议：app:// 提供本地数据（renderer 同源 fetch SVG/JSON）
- *  - 纯离线：无任何网络请求
+ *  - 资料刷新和 GitHub 版本检查可联网
  */
 const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, screen, shell, globalShortcut, nativeImage, Tray } = require('electron');
 const path = require('path');
@@ -89,8 +89,9 @@ const { selectImport } = require('./src/quest-history');
 const { QuestLogWatcher } = require('./src/quest-log-watcher');
 const roomClientModule = require('./src/room-client');
 // 自动更新（用户 2026-12-01）：检查/下载/校验 + 解压与替换计划。
-// 两者都是纯逻辑（不依赖 Electron），便于单测；真正"换文件"的是 updater/ 里的 C# 程序。
+// 网络请求通过 Electron 系统代理会话发出，文件替换由 updater/ 下的 C# 程序完成。
 const updateCheck = require('./src/update-check');
+const updateSchedule = require('./src/update-schedule');
 const updateApply = require('./src/update-apply');
 const { RoomClient, probeServer, parseServer, randomPeerId } = roomClientModule;
 // 在本机开房：把 server/server.js 直接 require 进主进程起监听（打包后没有 node/npm，
@@ -3025,14 +3026,14 @@ function loadSettings() {
     minimizeToTray: false,
     sound: true,                // 声音提示（只用于战局：开始匹配 / 匹配到了 / 进图倒计时最后几秒）
     alertLeadSec: 3,            // 进图倒计时"最后几秒"开始提示（1~10 秒）
-    // 自动更新（用户 2026-12-01）：启动后台查一次 GitHub Release，有新版本就提示。
-    // 这是本项目**唯一**的联网行为，所以必须能关 —— 关了就连检查请求都不发。
+    // 软件更新独立于物价等资料刷新。禁用后仍可手动查询 GitHub。
     autoUpdateCheck: true,
     // 是否接收预发布版本（版本号带 -beta / 测试版 这类后缀）。
     // 默认关：普通用户只该收到正式版；作者自己调试时可在设置里打开。
     autoUpdatePrerelease: false,
     // 上次检查的时间（避免每次开机都请求，默认 6 小时内不重复）
     lastUpdateCheckAt: '',
+    updateConfirmedVersion: '',
     // 功能开关（用户 2026-11-26）：识物默认开、低性能默认关。
     // ocrEnabled 关掉后：不初始化 PaddleOCR 常驻服务、F3 查价不工作、资料库后台刷新也停
     // （省约 300MB 内存）。
@@ -7031,8 +7032,7 @@ async function triggerOcrPrice() {
 //
 //  ## 联网边界（重要）
 //
-//  这是本项目**唯一**会联网的地方。`settings.autoUpdateCheck === false` 时，
-//  连检查请求都不发 —— 不是"发了但忽略结果"。用户关掉它就是完全离线。
+//  禁用后台版本检查不影响手动检查和资料刷新。下载、安装都需要用户主动操作。
 //
 //  ## 失败怎么处理
 //
@@ -7042,13 +7042,16 @@ async function triggerOcrPrice() {
 //    - 替换失败时旧版本仍然完整可用（替换是"先写新、再删旧"，中途失败不回退旧文件）
 // ===========================================================================
 
-const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;   // 6 小时内不重复检查
+const updateTimer = updateSchedule.createSchedule(() => {
+  checkForUpdates().catch(e => appLog('[update] ' + e.message));
+});
+let backgroundRequest;
 const UPDATE_DIR = path.join(USER_DATA_DIR, 'updates');
 // 发布页从 update-check 里取：那边支持 AQUAMAP_UPDATE_REPO 覆盖，这里不再写死第二份地址
 // （两份写死最容易出的错就是"换了仓库只改了一处"—— 检查走了新仓库、兜底链接还在老仓库）。
 const UPDATE_PAGE = updateCheck.RELEASES_PAGE;
 
-/** 更新运行态（只在内存里，不落盘；落盘的只有 settings 里的开关和时间） */
+/** 更新包路径和 Release 详情只在内存里保留。 */
 const update = {
   checking: false,
   downloading: false,
@@ -7066,6 +7069,9 @@ function updateState() {
   return {
     current: app.getVersion(),
     enabled: settings.autoUpdateCheck !== false,
+    checkedAt: settings.lastUpdateCheckAt || '',
+    canDownload: updateCheck.canDownload(r),
+    assetSize: r?.asset?.size || 0,
     prerelease: !!settings.autoUpdatePrerelease,
     checking: update.checking,
     downloading: update.downloading,
@@ -7092,22 +7098,20 @@ function pushUpdateState(win) {
 /**
  * 查一次更新。
  *
- * @param {{force?:boolean, manual?:boolean}} [opts] force 忽略"6 小时内查过"
+ * @param {{manual?:boolean}} [opts] 手动检查不受自动排期限制
  */
 async function checkForUpdates(opts = {}) {
-  if (update.checking || update.downloading || update.applying) return updateState();
+  if (update.checking) return updateState();
+  if (update.downloading || update.applying) {
+    scheduleUpdateCheck(60000);
+    return updateState();
+  }
   // 用户关了自动检查：**手动点按钮**也允许（那是他明确要求联网），但后台定时任务不允许
   if (!opts.manual && settings.autoUpdateCheck === false) return updateState();
 
-  // 限流：非强制时 6 小时内只查一次，避免每次开机都请求
-  if (!opts.force) {
-    const last = Date.parse(settings.lastUpdateCheckAt || '') || 0;
-    if (last && Date.now() - last < UPDATE_CHECK_INTERVAL_MS) {
-      appLog('[update] 距上次检查不足 6 小时，跳过');
-      return updateState();
-    }
-  }
-
+  updateTimer.stop();
+  const controller = opts.manual ? null : new AbortController();
+  backgroundRequest = controller;
   update.checking = true;
   update.error = '';
   pushUpdateState();
@@ -7115,32 +7119,39 @@ async function checkForUpdates(opts = {}) {
     const res = await updateCheck.checkLatest({
       currentVersion: app.getVersion(),
       allowPrerelease: !!settings.autoUpdatePrerelease,
+      signal: controller?.signal,
     });
-    update.checking = false;
+    if (controller?.signal.aborted) return;
     if (!res.ok) {
       // 没网 / API 出错都算"这次没查到"，不当成错误弹给用户
       update.lastResult = 'error';
       update.error = res.error || 'check-failed';
       appLog('[update] 检查失败：' + update.error);
     } else {
+      if (update.release?.latest !== res.latest || update.release?.sha256 !== res.sha256 ||
+          !updateCheck.canDownload(res)) update.ready = null;
       update.release = res;
       update.lastResult = res.hasUpdate ? 'available' : 'no-update';
       settings.lastUpdateCheckAt = new Date().toISOString();
-      scheduleSettingsSave();
+      settings.updateConfirmedVersion = res.hasUpdate ? '' : app.getVersion();
+      saveSettings();
       appLog(`[update] 当前 ${res.current} / 最新 ${res.latest}`
         + (res.hasUpdate ? `（有更新，资产 ${res.asset ? res.asset.name : '无'}）` : '（已是最新）'));
-      if (res.hasUpdate && !res.asset) {
-        // 有新版但找不到 zip（发布漏传）：提示用户去页面手下了
-        update.error = 'no-asset';
+      if (res.hasUpdate && !updateCheck.canDownload(res)) {
+        update.error = res.asset ? 'invalid-asset' : 'no-asset';
       }
     }
   } catch (e) {
-    update.checking = false;
     update.error = (e && e.message) || 'check-failed';
     update.lastResult = 'error';
     appLog('[update] 检查异常：' + update.error);
+  } finally {
+    backgroundRequest = null;
+    update.checking = false;
+    scheduleUpdateCheck(controller?.signal.aborted ? undefined :
+      update.error ? updateSchedule.RETRY : updateSchedule.INTERVAL);
+    pushUpdateState();
   }
-  pushUpdateState();
   return updateState();
 }
 
@@ -7152,11 +7163,12 @@ async function checkForUpdates(opts = {}) {
  */
 async function downloadUpdate() {
   const r = update.release;
-  if (!r || !r.hasUpdate || !r.asset) {
+  if (!updateCheck.canDownload(r)) {
     return { ok: false, error: 'nothing-to-download', state: updateState() };
   }
-  if (update.downloading || update.applying) return { ok: false, error: 'busy', state: updateState() };
+  if (update.checking || update.downloading || update.applying) return { ok: false, error: 'busy', state: updateState() };
 
+  if (update.ready) return { ok: true, state: updateState() };
   update.downloading = true;
   update.error = '';
   update.progress = { got: 0, total: r.asset.size || 0 };
@@ -7164,18 +7176,18 @@ async function downloadUpdate() {
   appLog(`[update] 开始下载 ${r.asset.name}（${Math.round((r.asset.size || 0) / 1048576)}MB）`);
 
   try {
-    fs.mkdirSync(UPDATE_DIR, { recursive: true });
+    await fs.promises.mkdir(UPDATE_DIR, { recursive: true });
     // 顺手清掉旧版本留下的包，避免占几百 MB
     try {
-      for (const f of fs.readdirSync(UPDATE_DIR)) {
-        if (/^update-.*\.zip$/i.test(f) && !f.includes(r.latest)) fs.rmSync(path.join(UPDATE_DIR, f), { force: true });
+      for (const f of await fs.promises.readdir(UPDATE_DIR)) {
+        if (/^update-.*\.zip$/i.test(f) && !f.includes(r.latest)) await fs.promises.rm(path.join(UPDATE_DIR, f), { force: true });
       }
     } catch {}
 
     const dest = path.join(UPDATE_DIR, `update-${r.latest}.zip`);
     let lastPush = 0;
     const res = await updateCheck.downloadAsset(r.asset.browser_download_url, dest, {
-      expectedSha256: r.sha256 || null,
+      expectedSha256: r.sha256,
       onProgress: ({ got, total }) => {
         update.progress = { got, total: total || r.asset.size || 0 };
         const now = Date.now();
@@ -7215,7 +7227,7 @@ async function downloadUpdate() {
  *   4. 启动更新器后，本进程退出（不要自己走 quit 流程，用 app.exit 直接结束）
  */
 async function applyUpdateAndRestart() {
-  if (update.applying) return { ok: false, error: 'busy', state: updateState() };
+  if (update.checking || update.downloading || update.applying) return { ok: false, error: 'busy', state: updateState() };
   const zip = update.ready;
   if (!zip || !fs.existsSync(zip)) return { ok: false, error: 'not-downloaded', state: updateState() };
 
@@ -7295,14 +7307,14 @@ async function applyUpdateAndRestart() {
  * 延迟 8 秒：首屏、地图、OCR 都在抢 CPU，检查更新一点也不急。
  * 关掉开关时什么都不做（连定时器都不用建）。
  */
-function scheduleUpdateCheck() {
+function scheduleUpdateCheck(delay) {
+  if (reallyQuit) return;
   if (settings.autoUpdateCheck === false) {
-    appLog('[update] 自动检查已关闭（设置里可开启）');
+    updateTimer.stop();
+    backgroundRequest?.abort();
     return;
   }
-  setTimeout(() => {
-    checkForUpdates({ force: false }).catch(() => {});
-  }, 8000);
+  updateTimer.schedule(delay ?? updateSchedule.startupDelay(settings, app.getVersion()));
 }
 
 function setupIpc() {
@@ -7460,6 +7472,10 @@ function setupIpc() {
     }
     saveSettings();
     const tSave = Date.now();
+    if (patch && Object.hasOwn(patch, 'autoUpdateCheck')) {
+      scheduleUpdateCheck(1000);
+      pushUpdateState();
+    }
     // 雷达形状切换（circle <-> square）：不透明模式下窗口裁剪要跟着变，
     // 否则会出现"圆形窗口 + 方形 CSS"或反过来的错位（用户 2026-11-25）
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'miniShape')) applyMiniWindowShape();
@@ -7922,10 +7938,7 @@ function setupIpc() {
 
   // ---- 自动更新（用户 2026-12-01）----
   // 三条 IPC 分别对应"查 / 装 / 问进度"。查询是幂等的，装是一次性的（装完进程要退出）。
-  ipcMain.handle('update:check', async (_e, opts) => {
-    const force = !!(opts && opts.force);
-    return checkForUpdates({ force, manual: true });
-  });
+  ipcMain.handle('update:check', () => checkForUpdates({ manual: true }));
   ipcMain.handle('update:download', async () => downloadUpdate());
   ipcMain.handle('update:apply', async () => applyUpdateAndRestart());
   ipcMain.handle('update:status', () => updateState());
@@ -9265,6 +9278,8 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   reallyQuit = true;
+  updateTimer.stop();
+  backgroundRequest?.abort();
   destroyAppTray();
   // 正常退出：删掉异常退出标记，下次启动就不会误清缓存
   try { fs.rmSync(RUNNING_FLAG, { force: true }); } catch {}

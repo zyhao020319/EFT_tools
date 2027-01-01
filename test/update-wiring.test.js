@@ -65,12 +65,13 @@ test('map.html：更新**一排**贴在设置页最下面（版本号 / 检查�
   assert.ok(!HTML.includes('settings-update"'), '旧的 .settings-update 卡片样式还留着');
 });
 
-test('map.html：更新条的两个开关确实没了', () => {
-  // 「启动时自动检查」「接收预发布」已从界面移除；配置项保留在 settings.json 里，主进程照读
-  for (const gone of ['set-auto-update', 'set-auto-update-pre']) {
-    assert.ok(!HTML.includes(`id="${gone}"`), `#${gone} 应该已经从设置页删掉`);
-    assert.ok(!read('renderer/common/settings-live.js').includes(`#${gone}`), `#${gone} 还留在 LIVE_FIELDS 里`);
-  }
+test('自动检查可即时开关，顶栏能直接打开更新条', () => {
+  assert.ok(HTML.includes('id="set-auto-update"'));
+  assert.ok(!HTML.includes('id="set-auto-update-pre"'));
+  assert.ok(read('renderer/common/settings-live.js').includes("sel: '#set-auto-update', path: 'autoUpdateCheck'"));
+  assert.ok(HTML.includes('id="btn-update"'));
+  assert.ok(RENDERER.includes("$('#btn-update').addEventListener('click'"));
+  assert.ok(read('src/update-network.js').includes("setProxy({ mode: 'system' })"));
 });
 
 test('主进程：设置默认值与"关掉就真不联网"', () => {
@@ -92,8 +93,8 @@ test('主进程：检查在首屏之后才排期（不抢启动时间）', () =>
   // 且必须落在这个回调内部（下一个 mainWin.once 之前），不能跑到外面去
   const iNext = MAIN.indexOf('mainWin.once(', iReady + 10);
   assert.ok(iNext === -1 || iSched < iNext, 'scheduleUpdateCheck 跑出了 ready-to-show 回调');
-  assert.ok(/setTimeout\(\(\) => \{\s*checkForUpdates\(\{ force: false \}\)/.test(MAIN),
-    '检查应该延迟执行');
+  assert.ok(MAIN.includes('updateTimer.schedule(delay ?? updateSchedule.startupDelay('));
+  assert.ok(MAIN.includes('update.error ? updateSchedule.RETRY : updateSchedule.INTERVAL'));
 });
 
 test('打包：更新器 exe 被带进安装包，且路径与 main.js 的查找一致', () => {
@@ -176,8 +177,14 @@ test('功能性链接指向用户自己的仓库（README / package.json / 关�
     '关于页的「原项目地址」被删了（二次开发要保留署名）');
 });
 
-test('LICENSE 的版权行保持上游署名（不能改成自己的名字）', () => {
-  const LICENSE = read('LICENSE');
-  assert.ok(/Copyright \(c\) 20\d\d NepPure/.test(LICENSE),
-    'MIT 协议要求保留原始版权声明，二次开发不能把它换成自己的名字');
+test('客户端保留上游 MIT 及第三方说明，随包提供两份许可', () => {
+  assert.match(read('LICENSE'), /LicenseRef-MITNC-1\.1/);
+  assert.match(read('LICENSE'), /Copyright \(c\) .* zyhao020319/);
+  assert.match(read('LICENSE.upstream'), /MIT License[\s\S]*Copyright \(c\) 2026 NepPure[\s\S]*第三方数据与素材说明/);
+  assert.equal(PKG.license, 'SEE LICENSE IN LICENSE');
+  assert.equal(JSON.parse(read('package-lock.json')).packages[''].license, PKG.license);
+  for (const name of ['LICENSE', 'LICENSE.upstream']) {
+    assert.ok(PKG.build.extraFiles.some(f => f.from === name && f.to === name));
+    assert.ok(read('README.md').includes('](' + name + ')'));
+  }
 });

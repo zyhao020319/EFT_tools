@@ -521,6 +521,10 @@ dialog::backdrop { background: rgba(0,0,0,0.5); }
   margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
 }
 .settings-update-bar .upd-current { font-size: 11px; color: var(--muted); margin-right: 2px; white-space: nowrap; }
+.settings-form .settings-update-bar label { display: flex; gap: 5px; align-items: center; margin: 0; color: var(--text); }
+.settings-form #upd-info { margin: 6px 0 0; }
+#btn-update { background: #102b35; color: var(--accent); border-color: #226375; }
+#btn-update[hidden], #upd-download[hidden] { display: none; }
 .settings-update-bar .hint { flex: 1 1 auto; min-width: 0; margin: 0; text-align: right; font-size: 11px; }
 .settings-update-bar button { font-size: 11px; padding: 4px 10px; }
 .upd-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }

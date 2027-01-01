@@ -7,7 +7,7 @@
  *   1) 窗口标题与左上角标题都是「EFT_tools」，页面里没有"塔科夫离线地图"
  *   2) 顶栏那个"纯本地"胶囊徽标已经没了
  *   3) 顶栏「关于」能打开关于弹窗，版本号 = package.json 里的版本
- *   4) 关于弹窗里有 GitHub 地址、功能简介（含"房间联机"）与"默认不联网"说明
+ *   4) 关于弹窗里有 GitHub 地址、功能简介（含"房间联机"）与联网范围说明
  *   5) 点原项目地址不会在窗口里跳转，而是交给系统浏览器（打桩 api.openExternal 验证）
  *   6) 「知道了」能关掉
  *   7) 设置弹窗左下角的「关于」也能进（且设置弹窗会先关掉，不叠两层 modal）
@@ -127,14 +127,14 @@ function check(name, ok, detail) {
       feats,
       note: (document.querySelector('.about-note') || {}).textContent || '',
       desc: (document.querySelector('.about-desc') || {}).textContent || '',
-      qq: (document.querySelector('#about-qq') || {}).textContent || '',
+      author: (document.querySelector('#about-author') || {}).textContent || '',
     };
   })()`);
   check('顶栏「关于」能打开关于弹窗', about.open === true);
   check('弹窗里显示版本号', about.ver === `v${version}`, `${about.ver}（package.json ${version}）`);
   check('弹窗里有本项目地址', about.myRepoHref === 'https://github.com/zyhao020319/EFT_tools', about.myRepoHref);
   check('弹窗里有原项目地址', about.repoHref === 'https://github.com/NepPure/tarkov-offline-map', about.repoHref);
-  check('弹窗里写了 QQ 群号', about.qq.trim() === '1048014387', about.qq.trim() || '没有');
+  check('显示本仓库维护者', about.author.trim() === 'zyhao020319', about.author.trim() || '没有');
   check('功能简介条目齐全（≥7 条且含房间联机）', about.feats.length >= 7 && about.feats.some((t) => t.includes('房间联机')), `${about.feats.length} 条`);
   check('说明数据刷新与房间联机', /数据刷新和更新检查会联网/.test(about.note), about.note.slice(0, 40) + '…');
   check('有一句话简介', about.desc.length > 30, `${about.desc.length} 字`);

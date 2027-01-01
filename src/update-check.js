@@ -8,7 +8,7 @@
  * 本项目只发**免安装目录版**（zip 解压即用），既不是 nsis 安装包、也不是 squirrel。
  * electron-updater 的"下载完自动替换、重启即新版"依赖它自己的安装器/替换脚本，
  * 对目录版没有对应路径；而且它会往应用目录写 `latest.yml`，等于给发布流程加一份
- * 必须和 Release 严格同步的额外资产。这里改为直连 GitHub Release 的公开 API，
+ * 必须和 Release 严格同步的额外资产。这里改为通过系统代理查询 GitHub Release 的公开 API，
  * 依赖面更小，也便于单独单测。
  *
  * ## 这套东西做哪几步
@@ -19,20 +19,20 @@
  *
  * 替换文件的那一步**不在这里** —— 正在运行的 exe 删不掉自己也覆盖不了自己
  * （实测：改名 OK、放新文件 OK、删旧文件 EPERM），必须交给外部进程在退出后做，
- * 见 `src/update-apply.js` 与 `launcher/Program.cs`。
+ * 见 `src/update-apply.js` 与 `updater/Program.cs`。
  *
  * ## 边界
  *
  * - 只读 GitHub 公开接口，不带任何用户标识；不采集、不上传。
- * - 只处理 https，且只接受 github.com / api.github.com / objects.githubusercontent.com 的重定向目标。
+ * - 检查和下载都走系统代理，只接受 update-network 中列出的 GitHub HTTPS 主机。
  * - 任何错误都以 `{ ok: false, error }` 返回，不抛异常给调用方 —— 更新检查失败绝不能影响启动。
  */
 
 const fs = require('fs');
 const path = require('path');
-const https = require('https');
-const crypto = require('crypto');
-const { URL } = require('url');
+const crypto = require('node:crypto');
+const { pipeline } = require('node:stream/promises');
+const { chunks } = require('./update-network');
 
 // 更新源。全项目只有这一处写死仓库地址（main.js 的 UPDATE_PAGE 从这里的
 // RELEASES_PAGE 取，不另写一份，避免两处不一致）。
@@ -46,15 +46,7 @@ const [OWNER, REPO] = (() => {
 })();
 const API_LATEST = `https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`;
 const RELEASES_PAGE = `https://github.com/${OWNER}/${REPO}/releases`;
-const USER_AGENT = 'EFT_tools-UpdateCheck';
-
-/** 允许的重定向/请求主机（github 的下载会 302 到 objects.githubusercontent.com） */
-const ALLOWED_HOSTS = new Set([
-  'api.github.com',
-  'github.com',
-  'objects.githubusercontent.com',
-  'codeload.github.com',
-]);
+const LATEST_MANIFEST = RELEASES_PAGE + '/latest/download/latest.json';
 
 /**
  * 解析语义化版本，容忍常见的版本噪声。
@@ -203,169 +195,105 @@ function normalizeRelease(release, currentVersion, opts) {
   const vLatest = parseVersion(latest);
   if (!vLatest) return { ok: false, error: 'bad-version' };
   // 用户不接收预发布版本：本程序自己发的“测试版”不该推给普通用户
-  if (vLatest.isPre && !allowPre) {
+  if ((vLatest.isPre || release.prerelease) && !allowPre) {
     return { ok: true, latest, current, hasUpdate: false, asset: null, sha256: null,
       notes: String(release.body || ''), pageUrl: release.html_url || RELEASES_PAGE,
       publishedAt: release.published_at || '', skipped: 'prerelease' };
   }
 
-  const asset = pickWindowsAsset(release.assets);
+  const expected = 'EFT_tools_v' + latest + '-win-x64.zip';
+  const asset = (Array.isArray(release.assets) && release.assets.find(a => a?.name === expected))
+    || pickWindowsAsset(release.assets);
+  const digest = /^sha256:([0-9a-f]{64})$/i.exec(asset?.digest || '')?.[1].toLowerCase();
+  const declared = findSha256(release.body, asset?.name);
+  if (digest && declared && digest !== declared) return { ok: false, error: 'digest-conflict' };
   return {
     ok: true,
     latest,
     current,
     hasUpdate: compareVersions(latest, current) > 0,
     asset: asset || null,
-    // CI 以后会单独上传 latest.json；拿不到就从正文里找
-    sha256: findSha256(release.body, asset && asset.name),
+    sha256: digest || declared,
     notes: String(release.body || ''),
     pageUrl: release.html_url || RELEASES_PAGE,
     publishedAt: release.published_at || '',
   };
 }
 
-/**
- * 发起一个 https 请求，跟随有限次重定向，且只允许白名单主机。
- *
- * @param {string} url
- * @param {{headers?:object, maxRedirects?:number, timeoutMs?:number}} [opts]
- * @returns {Promise<import('http').IncomingMessage>}
- */
-function request(url, opts = {}) {
-  const maxRedirects = opts.maxRedirects == null ? 5 : opts.maxRedirects;
-  const timeoutMs = opts.timeoutMs == null ? 15000 : opts.timeoutMs;
-  return new Promise((resolve, reject) => {
-    let hops = 0;
-    const go = (target) => {
-      let u;
-      try { u = new URL(target); } catch { return reject(new Error('bad-url')); }
-      if (u.protocol !== 'https:') return reject(new Error('not-https'));
-      if (!ALLOWED_HOSTS.has(u.hostname)) return reject(new Error('host-not-allowed:' + u.hostname));
-      const req = https.request({
-        method: 'GET',
-        hostname: u.hostname,
-        path: u.pathname + u.search,
-        headers: {
-          'User-Agent': USER_AGENT,
-          Accept: 'application/vnd.github+json, application/octet-stream',
-          ...(opts.headers || {}),
-        },
-      }, (res) => {
-        const code = res.statusCode || 0;
-        if (code >= 300 && code < 400 && res.headers.location) {
-          res.resume();
-          hops += 1;
-          if (hops > maxRedirects) return reject(new Error('too-many-redirects'));
-          return go(new URL(res.headers.location, u).toString());
-        }
-        resolve(res);
-      });
-      req.on('error', reject);
-      req.setTimeout(timeoutMs, () => req.destroy(new Error('timeout')));
-      req.end();
-    };
-    go(url);
-  });
+/** 只安装本仓库发布流程生成的 Windows 完整包。 */
+function canDownload(r) {
+  if (!r?.hasUpdate || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(r.latest)) return false;
+  const file = 'EFT_tools_v' + r.latest + '-win-x64.zip';
+  return r.asset?.name === file && /^[a-f0-9]{64}$/i.test(r.sha256 || '') &&
+    r.asset.browser_download_url === RELEASES_PAGE + '/download/v' + r.latest + '/' + file;
 }
 
-/** 读一个小 JSON 响应（Release 元信息），带上限防止被塞爆内存 */
-function readJson(res, limitBytes = 2 * 1024 * 1024) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let size = 0;
-    res.on('data', (c) => {
-      size += c.length;
-      if (size > limitBytes) { res.destroy(); reject(new Error('response-too-large')); return; }
-      chunks.push(c);
-    });
-    res.on('end', () => {
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
-      catch (e) { reject(new Error('bad-json')); }
-    });
-    res.on('error', reject);
-  });
+async function readJson(url, opts) {
+  const data = [];
+  let length = 0;
+  for await (const buf of chunks(url, opts)) {
+    length += buf.length;
+    if (length > 2 * 1024 * 1024) throw new Error('response-too-large');
+    data.push(buf);
+  }
+  try { return JSON.parse(Buffer.concat(data).toString('utf8')); }
+  catch { throw new Error('bad-json'); }
 }
 
-/**
- * 查最新版本。
- *
- * 网络错误一律转成 `{ok:false, error}`：调用方据此静默跳过，不打扰用户。
- *
- * @param {{currentVersion:string, allowPrerelease?:boolean, timeoutMs?:number, apiUrl?:string}} opts
- */
 async function checkLatest(opts = {}) {
   try {
-    const res = await request(opts.apiUrl || API_LATEST, { timeoutMs: opts.timeoutMs || 15000 });
-    if (res.statusCode === 404) { res.resume(); return { ok: false, error: 'no-release' }; }
-    if (res.statusCode !== 200) {
-      res.resume();
-      return { ok: false, error: 'http-' + res.statusCode };
+    let json;
+    try {
+      json = await readJson(opts.apiUrl || API_LATEST, opts);
+    } catch (err) {
+      // 匿名 API 限流时，使用同一仓库随正式版发布的清单。仍使用系统代理。
+      if (opts.apiUrl || opts.signal?.aborted || !['http-403', 'http-429'].includes(err.message)) throw err;
+      const m = await readJson(LATEST_MANIFEST, opts);
+      if (!/^[a-f0-9]{64}$/i.test(m.sha256) || !/^\d+\.\d+\.\d+$/.test(m.version) ||
+          m.file !== 'EFT_tools_v' + m.version + '-win-x64.zip' ||
+          m.url !== RELEASES_PAGE + '/download/v' + m.version + '/' + m.file) {
+        throw new Error('bad-manifest');
+      }
+      json = { tag_name: 'v' + m.version, body: m.notes,
+        assets: [{ name: m.file, size: m.size, digest: 'sha256:' + m.sha256, browser_download_url: m.url }] };
     }
-    const json = await readJson(res);
     return normalizeRelease(json, opts.currentVersion, opts);
   } catch (e) {
-    return { ok: false, error: (e && e.message) || 'network' };
+    return { ok: false, error: e.message || 'network' };
   }
 }
 
-/**
- * 下载到一个 `.part` 临时文件，边下边算 SHA256，校验通过才改名成正式文件名。
- *
- * **为什么必须先落 .part**：断点没断好、或者杀软中途拦截，留下的半截 zip 会被
- * 下次启动当成"已下载好"直接拿去替换 —— 那就是把软件替换成坏文件。
- *
- * @param {string} url
- * @param {string} dest 最终文件路径
- * @param {{expectedSha256?:string|null, onProgress?:Function, timeoutMs?:number}} [opts]
- * @returns {Promise<{ok:boolean, error?:string, path?:string, sha256?:string, size?:number}>}
- */
+/** 流式写入临时文件，校验成功后才替换。 */
 async function downloadAsset(url, dest, opts = {}) {
+  const expected = String(opts.expectedSha256 || '').toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(expected)) return { ok: false, error: 'missing-sha256' };
   const part = dest + '.part';
-  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
-  try { fs.mkdirSync(path.dirname(dest), { recursive: true }); } catch {}
-  try { fs.rmSync(part, { force: true }); } catch {}
-  let fh = null;
+  let got = 0, total = 0;
+  const hash = crypto.createHash('sha256');
   try {
-    const res = await request(url, { timeoutMs: opts.timeoutMs || 30000 });
-    if (res.statusCode !== 200) {
-      res.resume();
-      return { ok: false, error: 'http-' + res.statusCode };
-    }
-    const total = Number(res.headers['content-length']) || 0;
-    const hash = crypto.createHash('sha256');
-    fh = fs.openSync(part, 'w');
-    let got = 0;
-    await new Promise((resolve, reject) => {
-      res.on('data', (chunk) => {
-        got += chunk.length;
-        if (total && got > total * 1.05 + 1024) {       // 服务端骗人时及时止损
-          res.destroy();
-          reject(new Error('size-mismatch'));
-          return;
-        }
-        hash.update(chunk);
-        try { fs.writeSync(fh, chunk); } catch (e) { res.destroy(); reject(e); return; }
-        if (onProgress) {
-          try { onProgress({ got, total }); } catch {}
-        }
-      });
-      res.on('end', resolve);
-      res.on('error', reject);
+    await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+    const body = chunks(url, {
+      session: opts.session, signal: opts.signal, timeoutMs: opts.timeoutMs || 30000,
+      accept: 'application/octet-stream',
+      onHeaders(headers) { total = Number(headers.get('content-length')) || 0; },
     });
-    fs.closeSync(fh);
-    fh = null;
+    await pipeline(body, async function* (source) {
+      for await (const chunk of source) {
+        got += chunk.length;
+        if (total && got > total) throw new Error('size-mismatch');
+        hash.update(chunk);
+        opts.onProgress?.({ got, total });
+        yield chunk;
+      }
+    }, fs.createWriteStream(part));
+    if (total && got !== total) throw new Error('size-mismatch');
     const sha256 = hash.digest('hex');
-    const expected = (opts.expectedSha256 || '').toLowerCase();
-    if (expected && sha256 !== expected) {
-      try { fs.rmSync(part, { force: true }); } catch {}
-      return { ok: false, error: 'sha256-mismatch', sha256 };
-    }
-    fs.renameSync(part, dest);
+    if (sha256 !== expected) throw new Error('sha256-mismatch');
+    await fs.promises.rename(part, dest);
     return { ok: true, path: dest, sha256, size: got };
   } catch (e) {
-    if (fh !== null) { try { fs.closeSync(fh); } catch {} }
-    try { fs.rmSync(part, { force: true }); } catch {}
-    return { ok: false, error: (e && e.message) || 'download-failed' };
+    await fs.promises.rm(part, { force: true }).catch(() => {});
+    return { ok: false, error: e.message || 'download-failed' };
   }
 }
 
@@ -386,5 +314,5 @@ function verifyFile(file) {
 module.exports = {
   OWNER, REPO, API_LATEST, RELEASES_PAGE,
   parseVersion, compareVersions, pickWindowsAsset, findSha256,
-  normalizeRelease, checkLatest, downloadAsset, verifyFile,
+  normalizeRelease, checkLatest, canDownload, downloadAsset, verifyFile,
 };
