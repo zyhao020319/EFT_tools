@@ -127,7 +127,7 @@ function main() {
 
   const mb = (bytes / 1048576).toFixed(1);
   const note = [
-    `淼图 Aqua Map ${from} -> ${to} 增量更新包`,
+    `EFT_tools ${from} -> ${to} 增量更新包`,
     '',
     '使用方法：',
     `1. 关闭 ${from} 软件。`,

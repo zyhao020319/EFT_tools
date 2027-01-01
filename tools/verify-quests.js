@@ -340,7 +340,7 @@ function check(name, ok, detail) {
       const legendIcons = new Set([...document.querySelectorAll('#legend-body img.legend-icon')].map((e) => (e.getAttribute('src') || '').split('/').pop()));
       return { mapIcons: mapIcons.size, legendIcons: legendIcons.size, missing: [...mapIcons].filter((f) => !legendIcons.has(f)) };
     })()`);
-    check('地图上用到的每个图标都能在图例里找到（含 Scav 出生点这类同组不同图）',
+    check('地图上用到的每个图标都能在图例里找到',
       coverage && coverage.missing.length === 0 && coverage.mapIcons > 3,
       `${coverage ? coverage.mapIcons : '?'} 种图标 / 图例 ${coverage ? coverage.legendIcons : '?'} 种 / 缺 ${coverage ? coverage.missing.join(',') || '无' : '?'}`);
 
@@ -350,9 +350,11 @@ function check(name, ok, detail) {
       icons: [...r.querySelectorAll('img.legend-icon')].map((e) => (e.getAttribute('src') || '').split('/').pop()).join(','),
       swatch: r.querySelector('svg.legend-swatch') ? true : false,
     })))()`);
-    const spawnRow = (legendRows || []).find((r) => r.name.includes('出生点'));
-    check('"出生点"图例同时给出 PMC 与 Scav 图标', spawnRow && spawnRow.icons.includes('spawn_pmc') && spawnRow.icons.includes('spawn_scav'),
-      JSON.stringify(spawnRow || null));
+    // 出生点已拆成独立图例，分别验证图标和开关，不能只检查第一行。
+    const spawnRows = (legendRows || []).filter(r => r.name.includes('出生点'));
+    check('PMC 与 Scav 出生点各自显示对应图标',
+      ['spawn_pmc', 'spawn_scav'].every(id => spawnRows.some(r => r.id === id && r.icons.split(',').includes(id + '.png'))),
+      JSON.stringify(spawnRows));
 
     // "地图上画了什么，图例里就必须有什么"：任务区域/刷新点/玩家/轨迹也要有图例项
     const wantIds = ['quest:zone', 'quest:spot', 'player', 'trail'];

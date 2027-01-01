@@ -65,7 +65,7 @@ const need = [
   // 雷达出范围贴边方位指示
   'clampToRadar', 'data-off-range', 'peer-offrange-chevron',
   // 2.0.0 界面：改名 + 关于页
-  '淼图-Aqua Map', 'about-dialog', 'about-repo',
+  'EFT_tools', 'about-dialog', 'about-repo',
   // 2.0.1：状态提示行只说真话（由状态推导）+ 握手看门狗
   'roomHint', '已加入房间', 'handshakeTimeoutMs', 'roomHintManual',
   // 2.0.2：实验室/迷宫/破冰船的瓦片底图 + 设置页小地图开关真正开关窗口 + JSON 读取容错 BOM

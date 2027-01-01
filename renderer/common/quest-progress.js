@@ -63,9 +63,12 @@ export function serializeByMode(byMode) {
   return out;
 }
 
-/** 雷达/主地图只关心"这个模式下勾了哪些任务" */
+// 推断前置已完成时，原始勾选可能仍在。只过滤显示结果，保留撤销所需的勾选。
+export function activeIds({ checked, done, ignored }) {
+  return new Set([...checked].filter(id => !done.has(id) && !ignored.has(id)));
+}
+
+/** 雷达和主地图、出发清单只跟踪本模式进行中的任务。 */
 export function checkedOf(questsCfg, mode) {
-  const byMode = (questsCfg && questsCfg.byMode) || {};
-  const raw = byMode[normMode(mode)];
-  return Array.isArray(raw && raw.checked) ? raw.checked : [];
+  return [...activeIds(progressOf(questsCfg, mode))];
 }

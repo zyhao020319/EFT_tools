@@ -36,7 +36,7 @@ const CALIB_OUT = path.join(REPO, 'build', 'quests-overlay-calibration.json');
 const QUEST_DUMP = path.join(REPO, 'data', 'quests-dump.json');
 const MAPS_DUMP = path.join(REPO, 'data', 'maps-dump.json');
 
-const UA = 'AquaMap/2.5 (+https://github.com/Watermiao1/Aquamap; open-source offline companion)';
+const UA = 'EFT_tools/1.1 (+https://github.com/zyhao020319/EFT_tools; open-source offline companion)';
 
 const arg = (name, dflt) => {
   const a = process.argv.find((x) => x.startsWith(`--${name}`));

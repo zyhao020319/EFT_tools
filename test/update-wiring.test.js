@@ -98,11 +98,11 @@ test('主进程：检查在首屏之后才排期（不抢启动时间）', () =>
 
 test('打包：更新器 exe 被带进安装包，且路径与 main.js 的查找一致', () => {
   const extra = (PKG.build && PKG.build.extraResources) || [];
-  const hit = extra.find((e) => e && e.to === 'updater/aquamap-updater.exe');
-  assert.ok(hit, 'package.json extraResources 里没有 aquamap-updater.exe');
-  assert.strictEqual(hit.from, 'updater/out/aquamap-updater.exe');
-  // main.js 按 process.resourcesPath/updater/aquamap-updater.exe 找，两处必须对上
-  assert.ok(MAIN.includes("path.join(process.resourcesPath, 'updater', 'aquamap-updater.exe')"),
+  const hit = extra.find((e) => e && e.to === 'updater/EFT_tools-updater.exe');
+  assert.ok(hit, 'package.json extraResources 里没有 EFT_tools-updater.exe');
+  assert.strictEqual(hit.from, 'updater/out/EFT_tools-updater.exe');
+  // main.js 按 process.resourcesPath/updater/EFT_tools-updater.exe 找，两处必须对上
+  assert.ok(MAIN.includes("path.join(process.resourcesPath, 'updater', 'EFT_tools-updater.exe')"),
     'main.js 查找路径与 extraResources 的 to 不一致');
 });
 

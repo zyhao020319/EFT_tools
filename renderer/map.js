@@ -11,8 +11,9 @@ import { traderOrderIndex } from './common/trader-order.js';
 import { buildQuestLines, lineProgress, inferDoneFromActive, lineMatchesQuery, stepsAfter, nextStepOf, activeShiftOnDone } from './common/quest-lines.js';
 import { buildQuestGraph, graphIdsFor, layoutQuestGraph, edgePath, inferDoneFromGraph, successorClosure, prereqClosure, isolatedIds, NODE_W, NODE_H, TITLE_W } from './common/quest-graph.js';
 import { burstFireworks, centerOf } from './common/fireworks.js';
-import { QUEST_MODES, normMode, loadProgressByMode, serializeByMode } from './common/quest-progress.js';
-import { setupQuestSync } from './common/quest-sync.js';
+import { QUEST_MODES, normMode, loadProgressByMode, serializeByMode, activeIds } from './common/quest-progress.js';
+import { setupQuestSync } from './quests/sync.js';
+import { setupQuestCenter } from './quests/center.js';
 import { storyCascadeTargets, storyPointGroups } from './common/story-progress.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -2707,6 +2708,8 @@ const shotViewer = {
 function openShotViewer(relPath, caption) {
   if (!relPath) return;
   const wrap = $('#shot-viewer');
+  // 模态窗口外的截图层会被浏览器遮住，复用原来的缩放和拖动手势。
+  if ($('#quest-center').open) $('#quest-center').append(wrap);
   const img = $('#shot-viewer-img');
   shotViewer.scale = 1; shotViewer.tx = 0; shotViewer.ty = 0;
   img.src = `app://data/${relPath}`;
@@ -2717,6 +2720,7 @@ function openShotViewer(relPath, caption) {
 function closeShotViewer() {
   $('#shot-viewer').classList.add('hidden');
   $('#shot-viewer-img').removeAttribute('src');
+  if ($('#quest-center').contains($('#shot-viewer'))) $('#info-card').after($('#shot-viewer'));
 }
 function bindShotViewer() {
   const wrap = $('#shot-viewer');
@@ -2743,7 +2747,7 @@ function bindShotViewer() {
   });
   window.addEventListener('mouseup', () => { shotViewer.dragging = false; img.classList.remove('dragging'); });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('#shot-viewer').classList.contains('hidden')) { e.stopPropagation(); closeShotViewer(); }
+    if (e.key === 'Escape' && !$('#shot-viewer').classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); closeShotViewer(); }
   }, true);
   $('#shot-viewer').addEventListener('dblclick', () => { shotViewer.scale = 1; shotViewer.tx = 0; shotViewer.ty = 0; apply(); });
 }
@@ -3468,7 +3472,7 @@ function paintLogState() {
   el.textContent = `${off ? '已暂停 · ' : ''}上次读取 ${t} · ${n} 条任务事件`;
 }
 
-let refreshSyncPage;
+let refreshSyncPage, refreshQuestCenter;
 function applyQuestLogProgress(data) {
   if (state.questLogProgress?.at !== data?.at) refreshSyncPage?.(data);
   state.questLogProgress = data || null;
@@ -3825,6 +3829,18 @@ function initQuests() {
     snapshot: () => state.questLogProgress,
     active: () => normMode(quest.progressMode || state.gameMode),
   });
+  refreshQuestCenter = setupQuestCenter({
+    quest, modeLabel, escapeHtml, itemName: questItemName,
+    load: () => Promise.all([ensureQuestData(), ensureGuideData(), ensurePriceIndex()]),
+    setChecked: qlSetTaskChecked,
+    setDone: (id, done) => qlSetTaskDone(id, done, { advance: true }),
+    guideContent: id => questGuideHtml(guideOf(id)) + questValueHtml(guideOf(id)),
+    wireGuide: wireGuideContent, gotoMap: api.gotoMap,
+    hasMap: id => state.maps.some(m => m.id === id && m.hasBasemap),
+  });
+  $('#quest-center').addEventListener('close', () => {
+    if ($('#quest-center').contains($('#shot-viewer'))) closeShotViewer();
+  });
 
   // 「重新读取」：换过日志目录、或手动动过日志文件之后，立刻重扫一遍
   const setLogRefresh = $('#set-log-refresh');
@@ -3947,14 +3963,14 @@ function initQuests() {
   ensurePriceIndex(); // 0.3MB，后台预取，任务卡打开时就能算总价
 }
 
-/**
- * 每张地图上有几个"我勾选的任务"。
- * 口径和地图上真正画出来的标记一致：走 locationsByMap（击杀区开关也一致），
- * 一个任务在某张图上有多个区域只算 1 个任务。
- */
+function trackedQuestIds() {
+  return quest.byMode ? activeIds(quest.byMode[quest.progressMode]) : quest.checked;
+}
+
+/** 和出发清单一样只统计进行中的任务，同一任务在同图有多个区域也只算一次。 */
 function checkedCountByMap() {
   if (!quest.dump) return new Map();
-  return questCountsByMap(quest.dump.tasks, quest.checked, { showKill: Boolean(quest.ui.showKill) });
+  return questCountsByMap(quest.dump.tasks, trackedQuestIds(), { showKill: Boolean(quest.ui.showKill) });
 }
 
 /** 地图下拉：地图名后面跟"这张图上有几个已勾选任务" */
@@ -6797,7 +6813,7 @@ function questGuideHtml(guide) {
 }
 
 /** 攻略里的地图深链 / 物品链接 / 截图：接上本软件自己的能力 */
-function wireGuideContent(card) {
+function wireGuideContent(card, openTask = focusQuest) {
   for (const img of card.querySelectorAll('.qg-rich img[data-shot]')) {
     const name = img.getAttribute('data-shot');
     img.loading = 'lazy';
@@ -6824,7 +6840,7 @@ function wireGuideContent(card) {
     });
   }
   for (const a of card.querySelectorAll('.qg-rich a[data-task]')) {
-    a.addEventListener('click', (e) => { e.preventDefault(); focusQuest(a.getAttribute('data-task')); });
+    a.addEventListener('click', (e) => { e.preventDefault(); openTask(a.getAttribute('data-task')); });
   }
   for (const a of card.querySelectorAll('.qg-rich a[href^="http"]')) {
     a.addEventListener('click', (e) => { e.preventDefault(); api.openExternal(a.getAttribute('href')); });
@@ -6903,7 +6919,7 @@ function syncQuestLayer() {
     if (!ownersOf.has(taskId)) ownersOf.set(taskId, new Set());
     ownersOf.get(taskId).add(owner);
   };
-  for (const id of quest.checked) addOwner(id, '');
+  for (const id of trackedQuestIds()) addOwner(id, '');
   const peerQuests = (state.room && state.room.quests) || {};
   for (const [pid, ids] of Object.entries(peerQuests)) {
     if (!Array.isArray(ids)) continue;
@@ -7022,6 +7038,7 @@ function refreshQuestStatLight() {
 }
 
 function refreshQuests({ listOnly = false } = {}) {
+  if (!listOnly) refreshQuestCenter?.();
   const panel = $('#quest-panel');
   const list = $('#quest-list');
   const keepScroll = list.scrollTop;
@@ -7571,7 +7588,7 @@ function renderQuestCarry() {
   const mapId = currentMapId();
   const bring = mapId && quest.dump
     ? mapBringList(quest.dump.tasks || [], mapId, {
-        checked: quest.checked,
+        checked: trackedQuestIds(),
         hiddenObjectives: quest.hiddenObjectives,
         itemName: questItemName,
       })

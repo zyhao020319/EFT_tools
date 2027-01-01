@@ -1,8 +1,8 @@
 {
-  "name": "aquamap",
-  "productName": "淼图-Aqua Map",
-  "version": "1.0.0",
-  "description": "淼图-Aqua Map - 日志自动识别地图 + 截图定位 + 悬浮小地图，默认完全本地运行；房间联机（和队友互看位置与标注）为可选功能",
+  "name": "eft_tools",
+  "productName": "EFT_tools",
+  "version": "1.1.0",
+  "description": "EFT_tools - 日志自动识别地图 + 截图定位 + 悬浮小地图，任务进度保存在本地；房间联机（和队友互看位置与标注）为可选功能",
   "main": "main.js",
   "private": true,
   "author": "NepPure",
@@ -71,7 +71,7 @@
   },
   "build": {
     "appId": "com.zyhao020319.efttools",
-    "productName": "淼图-Aqua Map",
+    "productName": "EFT_tools",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -107,12 +107,13 @@
         "to": "paddle_ocr_models"
       },
       {
-        "from": "updater/out/aquamap-updater.exe",
-        "to": "updater/aquamap-updater.exe"
+        "from": "updater/out/EFT_tools-updater.exe",
+        "to": "updater/EFT_tools-updater.exe"
       }
     ],
     "npmRebuild": false,
     "win": {
+      "executableName": "EFT_tools",
       "target": [
         {
           "target": "dir",
@@ -122,7 +123,7 @@
         }
       ],
       "icon": "build/icon.png",
-      "artifactName": "AquaMap-${version}-win-x64.${ext}"
+      "artifactName": "EFT_tools_v${version}-win-x64.${ext}"
     }
   },
   "dependencies": {

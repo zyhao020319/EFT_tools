@@ -175,8 +175,8 @@ function check(name, ok, detail) {
       h1: document.querySelector('h1').textContent,
       wrong: document.documentElement.innerHTML.includes('塔可夫'),
     })`);
-    check('打包版品牌名 = 淼图-Aqua Map，且没有错字「塔可夫」',
-      brand && brand.title === '淼图-Aqua Map' && brand.h1 === '淼图-Aqua Map' && brand.wrong === false,
+    check('打包版品牌名 = EFT_tools，且没有错字「塔可夫」',
+      brand && brand.title === 'EFT_tools' && brand.h1 === 'EFT_tools' && brand.wrong === false,
       JSON.stringify(brand));
 
     // ---- 楼层：下拉框（旧的一排按钮已经拆掉）

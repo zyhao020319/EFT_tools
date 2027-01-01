@@ -81,7 +81,7 @@ test('extraResources 的构建产物有硬失败守卫（electron-builder 缺源
   //
   // 真正要守的是：**打包链路上有硬失败守卫**，缺了就 exit 1，不能静默发残包。
   const zipTool = fs.readFileSync(path.join(ROOT, 'tools', 'make-release-zip.js'), 'utf-8');
-  for (const needle of ['paddle_ocr.exe', 'aquamap-updater.exe']) {
+  for (const needle of ['paddle_ocr.exe', 'EFT_tools-updater.exe']) {
     assert.ok(zipTool.includes(needle), `make-release-zip.js 没有校验 ${needle}，缺了会打出残包`);
   }
   assert.match(zipTool, /产物里缺少 OCR 运行时[\s\S]{0,500}?process\.exit\(1\)/,

@@ -27,18 +27,18 @@ docker compose down           # 停
 
 ```bash
 docker run -d --name tarkov-room -p 8787:8787 --restart unless-stopped \
-  ghcr.io/watermiao1/aquamap-server:2.2.0
+  ghcr.io/zyhao020319/eft_tools-server:2.4.1
 ```
 
 **方式 C：Windows 单文件 exe（不想装 Node / Docker 就用这个）**
 
-从 [Releases](https://github.com/Watermiao1/Aquamap/releases/latest) 下载
-`aquamap-server-<版本>-win-x64.exe`（约 82MB，Node SEA 打出来的单文件，**双击就能开**），
+从 [Releases](https://github.com/zyhao020319/EFT_tools/releases/latest) 下载
+`EFT_tools-server-<版本>-win-x64.exe`（约 82MB，Node SEA 打出来的单文件，**双击就能开**），
 或者自己构建：
 
 ```powershell
 npm ci
-npm run dist:server         # -> dist-server\aquamap-server-<版本>-win-x64.exe（自带启动自检）
+npm run dist:server         # -> dist-server\EFT_tools-server-<版本>-win-x64.exe（自带启动自检）
 node tools/verify-server-exe.js   # 端到端验收：真起 exe + 两个真客户端走一遍联机
 ```
 
@@ -55,11 +55,11 @@ node tools/verify-server-exe.js   # 端到端验收：真起 exe + 两个真客�
 命令行开关（等价的环境变量写在括号里，优先级：**命令行 > 环境变量 > 默认值**）：
 
 ```powershell
-aquamap-server-2.2.0-win-x64.exe                      # 默认 0.0.0.0:8787，纯内存
-aquamap-server-2.2.0-win-x64.exe --port 9000          # 换端口
-aquamap-server-2.2.0-win-x64.exe --persist --data-dir D:\room-annos   # 标注落盘，重启不丢
-aquamap-server-2.2.0-win-x64.exe --max-room-peers 8 --log-level debug
-aquamap-server-2.2.0-win-x64.exe --help               # 全部开关
+EFT_tools-server-2.4.1-win-x64.exe                      # 默认 0.0.0.0:8787，纯内存
+EFT_tools-server-2.4.1-win-x64.exe --port 9000          # 换端口
+EFT_tools-server-2.4.1-win-x64.exe --persist --data-dir D:\room-annos   # 标注落盘，重启不丢
+EFT_tools-server-2.4.1-win-x64.exe --max-room-peers 8 --log-level debug
+EFT_tools-server-2.4.1-win-x64.exe --help               # 全部开关
 ```
 
 | 开关 | 环境变量 | 默认 | 说明 |
@@ -95,7 +95,7 @@ PORT=8787 node server.js                 # 也支持命令行： node server.js 
 
 ```bash
 curl http://127.0.0.1:8787/healthz
-# {"ok":true,"name":"aquamap-server","ver":"2.2.0","proto":2,"uptime":3,"rooms":0,"peers":0,...}
+# {"ok":true,"name":"eft_tools-server","ver":"2.4.1","proto":2,"uptime":3,"rooms":0,"peers":0,...}
 ```
 
 浏览器打开 `http://<服务器IP>:8787/` 能看到一行纯文本状态（房间数、在线人数、内存占用，**不含任何房间标识**）。
@@ -234,9 +234,9 @@ node tools/verify-server-exe.js     # exe 的端到端验收（起 exe + 两个�
 
 CI（`.github/workflows/server.yml`）里两条交付路径都会构建：
 
-- `image` job：Docker 镜像推到 `ghcr.io/watermiao1/aquamap-server`（`main` → `:latest` 与 `:sha-xxxxxxx`；tag → `:X.Y.Z`）
+- `image` job：Docker 镜像推到 `ghcr.io/zyhao020319/eft_tools-server`（`main` → `:latest` 与 `:sha-xxxxxxx`；tag → `:X.Y.Z`）
 - `win-exe` job：Windows 单文件 exe（Node SEA）→ 作为 Actions artifact 上传；
-  推 tag 时会**挂到同一个 GitHub Release**（文件名 `aquamap-server-<版本>-win-x64.exe`）
+  推 tag 时会**挂到同一个 GitHub Release**（文件名 `EFT_tools-server-<版本>-win-x64.exe`）
 
 ## 目录
 

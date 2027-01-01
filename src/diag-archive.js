@@ -192,7 +192,7 @@ function archiveRunEvidence(opts = {}) {
 
   // 6) summary.txt：人（和我）最先看的那一页
   const summary = [];
-  summary.push('# 淼图 Aqua Map 诊断摘要');
+  summary.push('# EFT_tools 诊断摘要');
   summary.push(`归档时间：${new Date().toISOString()}`);
   summary.push(`来源 app.log：${opts.appLog}（${appSize} 字节）`);
   summary.push(`Chromium：${opts.chromiumLog || '(未配置)'}`);

@@ -94,13 +94,13 @@ jobs:
 
       # 更新器：单文件自包含 exe。必须**先**编好，因为 electron-builder 打包时
       # 要把它作为 extraResources 拷进 resources/updater/（package.json 里配的路径）。
-      - name: Build updater (aquamap-updater.exe)
+      - name: Build updater (EFT_tools-updater.exe)
         shell: bash
         run: |
           set -e
           dotnet publish updater/updater.csproj -c Release -o updater/out
           ls -lh updater/out/
-          test -f updater/out/aquamap-updater.exe
+          test -f updater/out/EFT_tools-updater.exe
 
       # ── OCR 运行时 ────────────────────────────────────────────────────────
       # 为什么要在这里重建：ocr-helper/dist/paddle_ocr 是 950MB 的 PyInstaller 产物，
@@ -176,7 +176,7 @@ jobs:
           BASE="https://github.com/${{ github.repository }}/releases/download/${{ steps.ver.outputs.tag }}"
           node tools/make-release-zip.js --version "${{ steps.ver.outputs.version }}" --base-url "$BASE"
           mkdir -p release
-          cp "dist/AquaMap-${{ steps.ver.outputs.version }}-win-x64.zip" release/
+          cp "dist/EFT_tools_v${{ steps.ver.outputs.version }}-win-x64.zip" release/
           cp dist/latest.json release/
           cd release
           sha256sum *.zip > SHA256SUMS.txt
@@ -186,7 +186,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AquaMap-${{ steps.ver.outputs.version }}-win-x64
+          name: EFT_tools_v${{ steps.ver.outputs.version }}-win-x64
           path: release/*
           if-no-files-found: error
           retention-days: 30
@@ -199,14 +199,14 @@ jobs:
         shell: bash
         run: |
           set -e
-          ZIP="AquaMap-${{ steps.ver.outputs.version }}-win-x64.zip"
+          ZIP="EFT_tools_v${{ steps.ver.outputs.version }}-win-x64.zip"
           SHA=$(sha256sum "release/$ZIP" | cut -d' ' -f1)
           MB=$(( $(stat -c%s "release/$ZIP") / 1048576 ))
           # ghcr 不接受大写属主名，先转小写（fork 到自己账号后这里要跟着变）
           OWNER_LC=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')
           REPO_URL="https://github.com/${{ github.repository }}"
           {
-            echo "**EFT_tools · 我的版本 ${{ steps.ver.outputs.version }}** — Windows x64 免安装目录版（zip 解压即用）。"
+            echo "**EFT_tools_v${{ steps.ver.outputs.version }}** — Windows x64 免安装目录版（zip 解压即用）。"
             echo
             echo "下载：\`$ZIP\`（约 ${MB}MB）"
             echo "校验：\`SHA256SUMS.txt\`（同目录），或直接比对下面的值"
@@ -215,16 +215,15 @@ jobs:
             echo "$SHA  $ZIP"
             echo '```'
             echo
-            echo "**怎么用**：解压到一个固定目录（例如 \`D:\\AquaMap\`），双击里面的 \`淼图-Aqua Map.exe\`。"
-            echo "以后有新版本时，在设置里点「检查更新 → 下载并安装」即可，**不要换目录**——"
-            echo "自动更新是按「解压出来的那个文件夹」就地替换的。"
+            echo "**怎么用**：解压到一个固定目录（例如 \`D:\\EFT_tools\`），双击里面的 \`EFT_tools.exe\`。"
+            echo "从 v1.0.0 升级前先备份私有数据目录。旧更新器若未自动重启，请手动打开 \`EFT_tools.exe\` 并更新快捷方式。"
             echo "你的配置、标注、任务进度都在 \`Aquamap_data\` 子目录里，更新不会动它。"
             echo
             echo "- 基于 Watermiao1/Aquamap 独立维护。首次使用请解压到新目录，迁移前先备份 Aquamap_data。"
             echo "- 任务扫描在本机执行。物价、任务资料、Boss 数据和版本检查会联网刷新。"
             echo "- 房间联机（v2.0 新增）为可选功能：需要你自己部署 \`server/\` 里的服务端并填写地址后才会连接"
-            echo "  服务端两条路都行：Docker 镜像 \`docker run -d -p 8787:8787 ghcr.io/${OWNER_LC}/aquamap-server:latest\`"
-            echo "  或者同一个 Release 里的 **Windows 单文件服务端** \`aquamap-server-*-win-x64.exe\`（服务端有独立的版本号）"
+            echo "  服务端两条路都行：Docker 镜像 \`docker run -d -p 8787:8787 ghcr.io/${OWNER_LC}/eft_tools-server:latest\`"
+            echo "  或者同一个 Release 里的 **Windows 单文件服务端** \`EFT_tools-server-*-win-x64.exe\`（服务端有独立的版本号）"
             echo "  （双击即启动，窗口里会打印该填的服务器地址与端口；用法见 [server/README.md](${REPO_URL}/blob/main/server/README.md)）"
             echo "- 未做代码签名，SmartScreen 提示\"未知发布者\"时选择\"仍要运行\"（zip 也可能带 Mark-of-the-Web，右键属性里可解除）"
             echo "- 游戏需使用**无边框/窗口化**模式，悬浮小地图与图钉化地图才能显示在游戏画面之上"
@@ -242,7 +241,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.ver.outputs.tag }}
-          name: EFT_tools · 我的版本 ${{ steps.ver.outputs.version }}
+          name: EFT_tools_v${{ steps.ver.outputs.version }}
           files: release/*
           body_path: body.md
           # GitHub 会把 body_path 的内容拼在自动生成条目前面：模板 -> CHANGELOG -> 自动条目

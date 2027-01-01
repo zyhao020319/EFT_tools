@@ -35,6 +35,9 @@ const ESM_ENTRIES = [
   'renderer/minimap.js',
   'renderer/common/quest-progress.js',
   'renderer/common/quest-filter.js',
+  'renderer/quests/center.js',
+  'renderer/quests/planner.js',
+  'renderer/quests/sync.js',
 ];
 
 test('主进程入口：每个都要能被 node 编译（挡住重复声明 / 括号错位）', () => {

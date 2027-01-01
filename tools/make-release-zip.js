@@ -10,7 +10,7 @@
  * 但 electron-builder 的 `dir` 目标只产出一个文件夹，不能直接给人下载；而自动更新还需要
  * 一份"最新版本是什么、文件在哪、指纹是多少"的元信息。两件事合并在这个脚本里做：
  *
- *   1. `dist/win-unpacked/` → `AquaMap-<版本>-win-x64.zip`
+ *   1. `dist/win-unpacked/` → `EFT_tools_v<版本>-win-x64.zip`
  *   2. 同一目录写出 `latest.json`：版本号 / 下载地址 / 大小 / SHA256 / 更新说明
  *
  * ## 为什么不用 Compress-Archive 或第三方 zip 库
@@ -236,7 +236,13 @@ async function main() {
       + stray.slice(0, 3).map((f) => f.rel).join(', '));
     process.exit(1);
   }
-  const updater = path.join(UNPACKED, 'resources', 'updater', 'aquamap-updater.exe');
+  // 旧版按当前 exe 文件名重启，改名后要确保包里只有新的客户端入口。
+  const entries = files.filter(f => /^[^/]+\.exe$/i.test(f.rel));
+  if (entries.length !== 1 || entries[0].rel !== 'EFT_tools.exe') {
+    console.error('目录版顶层应只有 EFT_tools.exe，实际为', entries.map(f => f.rel));
+    process.exit(1);
+  }
+  const updater = path.join(UNPACKED, 'resources', 'updater', 'EFT_tools-updater.exe');
   if (!fs.existsSync(updater)) {
     console.error(`产物里缺少更新器：${path.relative(ROOT, updater)}`);
     console.error('先运行 dotnet publish updater/updater.csproj -c Release -o updater/out 再 npm run dist');
@@ -259,7 +265,7 @@ async function main() {
     process.exit(1);
   }
 
-  const zipName = `AquaMap-${version}-win-x64.zip`;
+  const zipName = `EFT_tools_v${version}-win-x64.zip`;
   const zipPath = path.join(ROOT, 'dist', zipName);
   try { fs.rmSync(zipPath, { force: true }); } catch {}
 

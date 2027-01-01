@@ -22,7 +22,7 @@ const REPO = path.join(__dirname, '..');
 const OUT = path.join(REPO, 'data', 'bosses-dump.json');
 const PORTRAITS = path.join(REPO, 'data', 'boss-portraits');
 const API = 'https://member.kaedeori.com/api/tarkov/boss/list';
-const UA = 'AquaMap/2.5 (+https://github.com/Watermiao1/Aquamap)';
+const UA = 'EFT_tools/1.1 (+https://github.com/zyhao020319/EFT_tools)';
 
 const arg = (name, dflt) => {
   const a = process.argv.find((x) => x.startsWith(`--${name}`));

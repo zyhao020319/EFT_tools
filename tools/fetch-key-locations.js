@@ -35,7 +35,7 @@ const OUT = path.join(REPO, 'data', 'key-locations.json');
 const ECON = path.join(REPO, 'data', 'economy-dump.json');
 const MAPS = path.join(REPO, 'data', 'maps-dump.json');
 const BASE = 'https://www.eftarkov.com';
-const UA = 'Mozilla/5.0 (compatible; aquamap/2.6; +https://github.com/Watermiao1/Aquamap)';
+const UA = 'Mozilla/5.0 (compatible; EFT_tools/1.1; +https://github.com/zyhao020319/EFT_tools)';
 
 const arg = (name, dflt) => {
   const a = process.argv.find((x) => x.startsWith(`--${name}`));

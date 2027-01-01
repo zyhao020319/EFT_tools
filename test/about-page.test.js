@@ -3,7 +3,7 @@
 /**
  * 品牌名与"关于"页面（v2.0 用户明确要求的界面改动，用静态检查钉住，避免以后回退）：
  *   1) 标题去掉"离线" -> 塔科夫地图（之前误写成"塔可夫"，全库统一改回正确写法）；
- *      2026-11-11 起对外名再加后缀 -> 「淼图-Aqua Map」（用户指定，appId/文件夹不动）
+ *      2026-11-11 起对外名再加后缀 -> 「EFT_tools」（用户指定，appId/文件夹不动）
  *   2) 左上角不再挂"纯本地"徽标（v2.0 起有可选的房间联机，"纯本地"不再准确）
  *   3) 新增"关于"弹窗：版本号 + GitHub 地址 + 功能简介
  */
@@ -28,36 +28,40 @@ test('品牌名：一律写「塔科夫」，不再出现误写的「塔可夫�
     assert.ok(!read(f).includes('塔可夫'), `${f} 里还有误写的「塔可夫」`);
   }
   const pkg = JSON.parse(read('package.json'));
-  assert.strictEqual(pkg.productName, '淼图-Aqua Map');
+  assert.strictEqual(pkg.productName, 'EFT_tools');
   // 2026-12-01 起只发目录版 zip，产物名挂在 build.win.artifactName 上（portable 配置已删）。
-  // 注意它**不再**以品牌名开头：zip 文件名要过命令行、下载器、CI 的 shell，
-  // ASCII 名（AquaMap-<ver>-win-x64.zip）比中文名可靠得多；
-  // 用户看到的中文名由窗口标题/关于页/Release 标题负责。这里只钉"不再叫离线"。
+  assert.strictEqual(pkg.build.win.executableName, 'EFT_tools');
   const artifact = (pkg.build.win && pkg.build.win.artifactName) || '';
-  assert.ok(/^AquaMap-/.test(artifact), `产物名格式异常：${artifact}`);
+  assert.ok(/^EFT_tools_v/.test(artifact), `产物名格式异常：${artifact}`);
   assert.ok(!artifact.includes('离线'), '产物名不该带「离线」');
 });
 
 test('品牌名：标题里不再有"离线"，左上角不再有"纯本地"徽标', () => {
   const html = read('renderer/map.html');
-  assert.ok(html.includes('<title>淼图-Aqua Map</title>'), '窗口标题应为「淼图-Aqua Map」');
-  assert.ok(html.includes('<h1>淼图-Aqua Map</h1>'), '左上角标题应为「淼图-Aqua Map」');
+  assert.ok(html.includes('<title>EFT_tools</title>'), '窗口标题应为「EFT_tools」');
+  assert.ok(html.includes('<h1>EFT_tools</h1>'), '左上角标题应为「EFT_tools」');
   assert.ok(!html.includes('塔科夫离线地图'), 'map.html 里不该再有旧名字');
   assert.ok(!html.includes('纯本地'), '左上角「纯本地」徽标应已移除');
 
   const main = read('main.js');
-  assert.ok(main.includes("const APP_TITLE = '淼图-Aqua Map';"), '窗口标题常量应改名为「淼图-Aqua Map」');
+  assert.ok(main.includes("const APP_TITLE = 'EFT_tools';"), '窗口标题常量应改名为「EFT_tools」');
   assert.ok(!main.includes('塔科夫离线地图'), 'main.js 里不该再有旧名字');
 
   const pkg = JSON.parse(read('package.json'));
-  assert.strictEqual(pkg.productName, '淼图-Aqua Map');
-  assert.strictEqual(pkg.build.productName, '淼图-Aqua Map');
+  assert.strictEqual(pkg.productName, 'EFT_tools');
+  assert.strictEqual(pkg.build.productName, 'EFT_tools');
   assert.ok(!((pkg.build.win && pkg.build.win.artifactName) || '').includes('离线'), '产物名不再带「离线」');
   assert.ok(!pkg.description.includes('纯本地'), '包描述里不该再写「纯本地」');
 
   const yml = read('.github/workflows/build.yml');
   assert.ok(!yml.includes('塔科夫离线地图'), 'Release 标题不该再有旧名字');
-  assert.ok(yml.includes('淼图-Aqua Map'), 'Release 标题应使用「淼图-Aqua Map」');
+  assert.ok(yml.includes('name: EFT_tools_v${{ steps.ver.outputs.version }}'));
+  assert.ok(yml.includes('EFT_tools_v${{ steps.ver.outputs.version }}-win-x64.zip'));
+  assert.ok(read('tools/make-release-zip.js').includes('EFT_tools_v${version}-win-x64.zip'));
+  assert.ok(read('tools/make-release-zip.js').includes("entries[0].rel !== 'EFT_tools.exe'"));
+  assert.ok(read('renderer/splash.html').includes('<title>EFT_tools</title>'));
+  assert.ok(read('tools/make-splash.js').includes('class="t title">EFT_tools</div>'));
+  assert.ok(read('updater/updater.csproj').includes('<AssemblyName>EFT_tools-updater</AssemblyName>'));
 });
 
 test('关于弹窗：版本号 / 本项目地址 / 原项目地址 / 功能简介齐全，入口也都接好了', () => {

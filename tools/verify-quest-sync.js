@@ -33,7 +33,9 @@ async function main() {
     }));
   }
   const click = id => ev('document.getElementById(' + JSON.stringify(id) + ').click()');
-  await click('quest-sync-open');
+  await click('btn-quest-center');
+  await check('出发清单已就绪', 'document.querySelector("#plan-content h3")?.textContent === "出发清单"');
+  await click('plan-sync');
   await check('管理页已打开，读取隔离目录', 'document.querySelector("#qs-dialog").open && document.querySelector("#qs-path").textContent.includes("takov-verify-")');
   await click('qs-scan');
   await check('找到第 13 个会话中的任务', 'document.querySelector("#qs-message").textContent.includes("13 个会话") && document.querySelectorAll("#qs-rows tr").length === 1');
@@ -48,6 +50,11 @@ async function main() {
   await ev('(()=>{ const s=document.querySelector("#qs-mode"); s.value="pve";s.dispatchEvent(new Event("change"));const old=window.confirm;try{window.confirm=()=>true;document.querySelector("#qs-apply").click()}finally{window.confirm=old} })()');
   await check('合并后勾选任务', selected);
   await check('合并结果保存到 PVE 配置', 'window.api.getConfig().then(c => c.quests.byMode?.pve?.checked.includes("' + id + '"))');
+  await click('qs-close');
+  await check('日志导入后出发清单自动更新', 'document.querySelector("#plan-list button")?.dataset.taskId === "' + id + '" && !!document.querySelector("#plan-content .plan-link")');
+  await click('plan-close');
+  await click('quest-sync-open');
+  await check('任务栏入口可重开', 'document.querySelector("#qs-dialog").open');
   await click('qs-close');
   await click('set-sync-open');
   await check('设置页入口可重开', 'document.querySelector("#qs-dialog").open && document.querySelector("#qs-apply").hidden');

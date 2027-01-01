@@ -993,7 +993,7 @@ try {
 
 if (!process.env.TAKOV_USER_DATA) migrateUserData(USER_DATA_FALLBACK, USER_DATA_DIR);
 
-const APP_TITLE = '淼图-Aqua Map';
+const APP_TITLE = 'EFT_tools';
 const REPO_ROOT = __dirname;
 // 打包后（electron-builder）外部可执行文件放在 resources/ 根目录（通过 extraResources），
 // 运行时用 process.resourcesPath 定位；开发环境用 __dirname。app.isPackaged 判断是否已打包。
@@ -5102,7 +5102,7 @@ function ensureAppTray() {
       }).catch(() => {});
     }
     appTray = new Tray(icon);
-    appTray.setToolTip('淼图 Aqua Map');
+    appTray.setToolTip(APP_TITLE);
     const menu = Menu.buildFromTemplate([
       { label: '显示主界面', click: () => { if (mainWin && !mainWin.isDestroyed()) { mainWin.show(); mainWin.focus(); } } },
       { type: 'separator' },
@@ -7242,16 +7242,16 @@ async function applyUpdateAndRestart() {
     const built = updateApply.buildPlan(stagingDir, targetDir);
     if (!built.ok) throw new Error('生成替换计划失败：' + built.error);
 
-    // 更新器本体：electron-builder 把它放在 `resources/updater/aquamap-updater.exe`
+    // 更新器本体：electron-builder 把它放在 `resources/updater/EFT_tools-updater.exe`
     // （见 package.json extraResources）。它不能就地运行 —— 替换时要覆盖程序目录里的 exe，
     // 自己也在那个目录里 ，运行中的文件删不掉/换不掉，所以先复制到用户数据目录再启动它。
     const bundled = app.isPackaged
-      ? path.join(process.resourcesPath, 'updater', 'aquamap-updater.exe')
-      : path.join(__dirname, 'updater', 'out', 'aquamap-updater.exe');
-    if (!fs.existsSync(bundled)) throw new Error('找不到更新器 aquamap-updater.exe（打包时漏了 extraResources？）');
+      ? path.join(process.resourcesPath, 'updater', 'EFT_tools-updater.exe')
+      : path.join(__dirname, 'updater', 'out', 'EFT_tools-updater.exe');
+    if (!fs.existsSync(bundled)) throw new Error('找不到更新器 EFT_tools-updater.exe（打包时漏了 extraResources？）');
     const runnerDir = path.join(UPDATE_DIR, 'runner');
     fs.mkdirSync(runnerDir, { recursive: true });
-    const runner = path.join(runnerDir, 'aquamap-updater.exe');
+    const runner = path.join(runnerDir, 'EFT_tools-updater.exe');
     fs.copyFileSync(bundled, runner);
 
     const exeName = path.basename(process.execPath);

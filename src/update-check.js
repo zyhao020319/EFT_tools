@@ -46,7 +46,7 @@ const [OWNER, REPO] = (() => {
 })();
 const API_LATEST = `https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`;
 const RELEASES_PAGE = `https://github.com/${OWNER}/${REPO}/releases`;
-const USER_AGENT = 'AquaMap-UpdateCheck';
+const USER_AGENT = 'EFT_tools-UpdateCheck';
 
 /** 允许的重定向/请求主机（github 的下载会 302 到 objects.githubusercontent.com） */
 const ALLOWED_HOSTS = new Set([
@@ -129,7 +129,7 @@ function compareVersions(a, b) {
 /**
  * 从 Release 资产里挑出目录版 zip。
  *
- * 发布资产名由 CI 生成，形如 `AquaMap-2.6.7-win-x64.zip`；
+ * 发布资产名由 CI 生成，形如 `EFT_tools_v1.1.0-win-x64.zip`；
  * 但历史上手工上传过中文名（`2.6.7测试版.zip`、`无糖红茶.zip`），所以匹配要宽容：
  *   - 必须是 `.zip`（排除 `.exe`、`.yml`、`SHA256SUMS.txt`）
  *   - 优先含 `win` 与 `x64`；没有的话退而求其次取任意 zip
@@ -160,8 +160,8 @@ function pickWindowsAsset(assets) {
  * 从 RELEASES 正文里提取 SHA256（CI 生成的 SHA256SUMS.txt 会被贴进正文或单独上传）。
  *
  * 支持的写法（大小写不敏感、hex 长度必须 64）：
- *   <64hex>  AquaMap-2.6.7-win-x64.zip
- *   AquaMap-2.6.7-win-x64.zip: <64hex>
+ *   <64hex>  EFT_tools_v1.1.0-win-x64.zip
+ *   EFT_tools_v1.1.0-win-x64.zip: <64hex>
  *
  * @param {string} body
  * @param {string} assetName

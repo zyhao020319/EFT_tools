@@ -4,7 +4,7 @@
  *
  * 用户要求：标题去掉"离线"、左上角去掉"纯本地"、新增关于页面（GitHub 地址 + 功能简介）。
  * 这里用 CDP 真点一遍：
- *   1) 窗口标题与左上角标题都是「淼图-Aqua Map」，页面里没有"塔科夫离线地图"
+ *   1) 窗口标题与左上角标题都是「EFT_tools」，页面里没有"塔科夫离线地图"
  *   2) 顶栏那个"纯本地"胶囊徽标已经没了
  *   3) 顶栏「关于」能打开关于弹窗，版本号 = package.json 里的版本
  *   4) 关于弹窗里有 GitHub 地址、功能简介（含"房间联机"）与"默认不联网"说明
@@ -105,8 +105,8 @@ function check(name, ok, detail) {
     headerText: (document.querySelector('.topbar') || {}).textContent || '',
     html: document.documentElement.innerHTML.includes('塔科夫离线地图'),
   })`);
-  check('窗口标题是「淼图-Aqua Map」', brand.docTitle === '淼图-Aqua Map', brand.docTitle);
-  check('左上角标题是「淼图-Aqua Map」', brand.h1 === '淼图-Aqua Map', brand.h1);
+  check('窗口标题是「EFT_tools」', brand.docTitle === 'EFT_tools', brand.docTitle);
+  check('左上角标题是「EFT_tools」', brand.h1 === 'EFT_tools', brand.h1);
   check('页面里不再出现「塔科夫离线地图」', brand.html === false);
   check('左上角「纯本地」徽标已移除', brand.tag === false && !brand.headerText.includes('纯本地'));
 
@@ -132,11 +132,11 @@ function check(name, ok, detail) {
   })()`);
   check('顶栏「关于」能打开关于弹窗', about.open === true);
   check('弹窗里显示版本号', about.ver === `v${version}`, `${about.ver}（package.json ${version}）`);
-  check('弹窗里有本项目地址', about.myRepoHref === 'https://github.com/Watermiao1/Aquamap', about.myRepoHref);
+  check('弹窗里有本项目地址', about.myRepoHref === 'https://github.com/zyhao020319/EFT_tools', about.myRepoHref);
   check('弹窗里有原项目地址', about.repoHref === 'https://github.com/NepPure/tarkov-offline-map', about.repoHref);
   check('弹窗里写了 QQ 群号', about.qq.trim() === '1048014387', about.qq.trim() || '没有');
   check('功能简介条目齐全（≥7 条且含房间联机）', about.feats.length >= 7 && about.feats.some((t) => t.includes('房间联机')), `${about.feats.length} 条`);
-  check('写明「默认不联网」', /默认不联网/.test(about.note), about.note.slice(0, 40) + '…');
+  check('说明数据刷新与房间联机', /数据刷新和更新检查会联网/.test(about.note), about.note.slice(0, 40) + '…');
   check('有一句话简介', about.desc.length > 30, `${about.desc.length} 字`);
   await shot('about-page.png');
 

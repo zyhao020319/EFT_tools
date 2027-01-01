@@ -15,7 +15,7 @@ using System.Text.Json;
 //
 // ## 调用协议（由 main.js 生成 plan.json 并启动本程序）
 //
-//   aquamap-updater.exe --plan <plan.json 路径>
+//   EFT_tools-updater.exe --plan <plan.json 路径>
 //
 // plan.json 结构（由 src/update-apply.js 的 buildPlan 写出）：
 //   {
@@ -25,7 +25,7 @@ using System.Text.Json;
 //     "remove": ["old.dll", ...],              // 更新后应删除的相对路径
 //     "keep":   ["Aquamap_data", ...],         // 绝不覆盖/删除
 //     "waitPid": 12345,                        // 要等待退出的主进程
-//     "launch":  "C:\\...\\淼图-Aqua Map.exe"  // 完成后要启动的 exe（相对 targetDir）
+//     "launch":  "C:\\...\\EFT_tools.exe"  // 完成后要启动的 exe（相对 targetDir）
 //   }
 //
 // ## 安全边界

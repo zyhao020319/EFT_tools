@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; script-src 'self' app:; style-src 'self' 'unsafe-inline'; img-src 'self' app: data:; connect-src 'self' app:" />
-  <title>淼图-Aqua Map</title>
+  <title>EFT_tools</title>
   <link rel="stylesheet" href="map.css" />
-  <link rel="stylesheet" href="quest-sync.css" />
+  <link rel="stylesheet" href="quests/sync.css" />
+  <link rel="stylesheet" href="quests/center.css" />
 </head>
 <body>
   <!-- 启动兜底（用户 2026-11-25 报「打开就黑」）：主进程首次扫日志目录可能同步卡几十秒，
@@ -16,7 +17,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-dot"></span>
-      <h1>淼图-Aqua Map</h1>
+      <h1>EFT_tools</h1>
       <!-- 软件缩放倍率（用户 2026-11-26）：只缩放主窗口，方便年龄大的用户看清字 -->
       <label class="ui-scale" title="软件缩放：整个界面的显示倍率（小地图有自己的大小设置，不受这里影响）">
         <select id="set-ui-scale">
@@ -48,6 +49,7 @@
       <button id="btn-goon" title="三狗追踪：eftarkov 玩家最新上报（本地 / 线上）">三狗报告</button>
       <button id="btn-mini" class="toggle" title="显示/隐藏圆形小地图">小地图雷达</button>
       <button id="btn-legend" class="toggle active" title="标记点图例，可配置图钉显示">图例</button>
+      <button id="btn-quest-center" title="出发前查看各图任务、携带清单与攻略">任务中心</button>
       <button id="btn-quests" class="toggle active" title="任务栏：搜索/勾选任务，勾选的任务地点会画在地图上">任务栏</button>
       <button id="btn-measure" class="toggle" title="尺子：在地图上点两点测距（Esc 取消）">尺子</button>
       <button id="btn-import" title="从本地截图文件导入位置">导入截图</button>
@@ -498,7 +500,7 @@
       <h2>关于</h2>
       <div class="about-title">
         <span class="brand-dot"></span>
-        <b>淼图-Aqua Map</b>
+        <b>EFT_tools</b>
         <span id="about-ver" class="about-ver">v-</span>
       </div>
       <p class="about-desc">《逃离塔科夫》的第三方地图辅助工具，在开源原项目的基础上二次开发得到。</p>
@@ -506,7 +508,7 @@
         <li><b>日志识图</b>：启动游戏后会自动识别你所在的图；局内按 <b>你绑定的键</b> 即可在图上定位</li>
         <li><b>悬浮小地图</b>：可拖动的圆形雷达置顶在游戏上，滚轮缩放、Ctrl 拖动平移、支持点击穿透</li>
         <li><b>标记与图例</b>：撤离点 / Boss / 钥匙锁 / 物资箱等分类开关，还能按大类只留图标不显示文字</li>
-        <li><b>任务清单</b>：搜索勾选任务，把目标地点画在地图上，并查看中文任务描述、攻略与截图</li>
+        <li><b>任务中心</b>：按地图整理任务清单与携带物品，查看攻略和截图，把目标同步到地图</li>
         <li><b>资料库</b>：离线查物品价格、弹药、防具、钥匙、藏身处与制作 / 交换、BOSS</li>
         <li><b>手动标注</b>：画笔 / 路径 / 直线 / 箭头 / 椭圆 / 矩形，按地图保存</li>
         <li><b>房间联机</b>：填自己的服务器地址，和队友互看位置与标注（可选）</li>
@@ -524,11 +526,11 @@
         <a id="about-repo" href="https://github.com/NepPure/tarkov-offline-map">github.com/NepPure/tarkov-offline-map</a>
       </div>
       <div class="about-row">
-        <span class="about-label">QQ 群</span>
-        <span><b id="about-qq">1048014387</b> · 可以获得最新的版本，也能来跟我交流</span>
+        <span class="about-label">上游 QQ 群</span>
+        <span><b id="about-qq">1048014387</b> · 上游交流。请从本项目发布页下载最新的版本</span>
       </div>
       <div class="about-row">
-        <span class="about-label">赞助</span>
+        <span class="about-label">上游赞助</span>
         <span>如果这个工具帮到了你，可以来
           <a id="about-ifdian" href="https://ifdian.net/a/Water_miao">爱发电支持一下</a>
           —— 服务器和域名都靠这两块钱撑着</span>
@@ -538,7 +540,7 @@
         <span>地图与物品资料来自 <a id="about-tarkovdev" href="https://tarkov.dev">tarkov.dev</a>；
           任务描述、攻略与截图来自 <a id="about-wiki" href="https://www.eftarkov.com">逃离塔科夫中文Wiki</a></span>
       </div>
-      <p class="about-note">默认不联网：不填房间服务器地址就不会发起任何网络请求。
+      <p class="about-note">任务进度在本机处理，数据刷新和更新检查会联网。房间联机需另行配置。
         本项目与 Battlestate Games 无关，游戏素材版权归 Battlestate Games 所有；
         攻略与截图版权归原站与原作者所有，本项目开源非商业。</p>
       <div class="dialog-actions">
@@ -576,6 +578,32 @@
         <button type="button" id="prestige-manual-btn">手动选择转生时间</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="quest-center" aria-labelledby="plan-title">
+    <header>
+      <h2 id="plan-title">任务中心</h2>
+      <span id="plan-mode"></span>
+      <button id="plan-sync">同步管理</button>
+      <button id="plan-shot">截图添任务</button>
+      <button id="plan-lines">任务线</button>
+      <button id="plan-story">剧情</button>
+      <button id="plan-close" aria-label="关闭任务中心">×</button>
+    </header>
+    <div class="plan-body">
+      <aside>
+        <div class="plan-tools">
+          <button id="plan-home">出发清单</button>
+          <input id="plan-q" type="search" placeholder="搜任务、目标、商人、钥匙或地图" aria-label="搜索任务" autocomplete="off" />
+          <select id="plan-status" aria-label="任务状态"></select>
+          <select id="plan-map" aria-label="筛选地图"></select>
+        </div>
+        <div id="plan-count"></div>
+        <div id="plan-list"></div>
+      </aside>
+      <section id="plan-content" aria-label="出发清单与任务详情"></section>
+    </div>
+    <footer id="plan-note" role="status"></footer>
   </dialog>
 
   <!-- 截图添加任务：角色页只认名字（状态恒为进行中），商人页按行底色判状态 -->
